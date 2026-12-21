@@ -7,7 +7,10 @@ plugins {
 
 android {
     namespace = "com.mounibdev.alkahf"
-    compileSdk = flutter.compileSdkVersion
+    // permission_handler 13 (permission_handler_android 14) يُبنى بـ compileSdk 37
+    // ويشترط أن يكون compileSdk التطبيق 37 أو أعلى، وإلا فشل فحص AAR metadata
+    // في CI (run 50864733950) رغم نجاح analyze والاختبارات.
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
