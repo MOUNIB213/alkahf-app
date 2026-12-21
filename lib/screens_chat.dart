@@ -263,6 +263,7 @@ class _ChatScreenState extends State<ChatScreen> {
       ),
       body: Column(
         children: [
+          CallActionBar(backend: widget.backend, other: widget.other),
           Expanded(
             child: StreamBuilder<List<Message>>(
               stream: widget.backend.messages(widget.conversationId),
@@ -400,6 +401,175 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 }
 
+/// شريط مكالمات واضح ومُسمّى: صوتية وفيديو، يظهر في المحادثة وملف الصديق.
+class CallActionBar extends StatelessWidget {
+  const CallActionBar({super.key, required this.backend, required this.other});
+  final CaveBackend backend;
+  final CaveUser other;
+
+  void _call(BuildContext context, bool video) => Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (_) => CallScreen(
+        backend: backend,
+        other: other,
+        video: video,
+        outgoing: true,
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: CaveColors.accent,
+                foregroundColor: CaveColors.primaryDark,
+                minimumSize: const Size(0, 50),
+              ),
+              onPressed: () => _call(context, false),
+              icon: const Icon(LucideIcons.phone, size: 20),
+              label: const Text('مكالمة صوتية'),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: CaveColors.coral,
+                minimumSize: const Size(0, 50),
+              ),
+              onPressed: () => _call(context, true),
+              icon: const Icon(LucideIcons.video, size: 20),
+              label: const Text('مكالمة فيديو'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// ملف صديق: صورة وحالة وأزرار رسالة ومكالمة صوتية وفيديو كبيرة.
+class FriendProfileScreen extends StatelessWidget {
+  const FriendProfileScreen({
+    super.key,
+    required this.backend,
+    required this.me,
+    required this.friend,
+  });
+  final CaveBackend backend;
+  final CaveUser me;
+  final CaveUser friend;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(friend.name)),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(18, 8, 18, 40),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(30),
+              gradient: const LinearGradient(
+                begin: Alignment.topRight,
+                end: Alignment.bottomLeft,
+                colors: [
+                  Color(0xFF0A3D4A),
+                  Color(0xFF0E6B7A),
+                  Color(0xFF2EC4A6),
+                ],
+              ),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x330A3D4A),
+                  blurRadius: 24,
+                  offset: Offset(0, 12),
+                ),
+              ],
+            ),
+            child: Column(
+              children: [
+                CaveAvatar(
+                  name: friend.name,
+                  avatarB64: friend.avatarB64,
+                  radius: 52,
+                  online: friend.isOnline,
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  friend.name,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 24,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  friend.isOnline ? 'متصل الآن' : 'غير متصل',
+                  style: TextStyle(
+                    color: friend.isOnline
+                        ? const Color(0xFF9BF6D8)
+                        : Colors.white70,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                if (friend.bio.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    friend.bio,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.white, height: 1.5),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          CallActionBar(backend: backend, other: friend),
+          const SizedBox(height: 10),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(minimumSize: const Size(0, 52)),
+              onPressed: () async {
+                try {
+                  final id = await backend.openConversation(friend.id);
+                  if (context.mounted) {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => ChatScreen(
+                          backend: backend,
+                          me: me,
+                          other: friend,
+                          conversationId: id,
+                        ),
+                      ),
+                    );
+                  }
+                } catch (e) {
+                  if (context.mounted) showCaveError(context, e);
+                }
+              },
+              icon: const Icon(LucideIcons.messagesSquare),
+              label: const Text('إرسال رسالة'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// الأصدقاء: كل المعتمدين في الدائرة، محادثة أو مكالمة بضغطة.
 class FriendsScreen extends StatelessWidget {
   const FriendsScreen({super.key, required this.backend, required this.me});
@@ -417,14 +587,65 @@ class FriendsScreen extends StatelessWidget {
               .where((u) => u.id != me.id)
               .toList();
           if (friends.isEmpty) {
-            return EmptyState(
-              icon: LucideIcons.users,
-              title: backend.isLocal
-                  ? 'أنت وحدك في وضع التجربة'
-                  : 'لا أصدقاء معتمدون بعد',
-              subtitle: backend.isLocal
-                  ? 'بعد ربط Firebase ادعُ أصدقاءك برمز دعوة أو وافق على طلباتهم من حسابي ← الإدارة.'
-                  : 'ادعُ أصدقاءك برمز دعوة من حسابي ← الإدارة.',
+            return ListView(
+              padding: const EdgeInsets.all(18),
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(22),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(30),
+                    gradient: const LinearGradient(
+                      begin: Alignment.topRight,
+                      end: Alignment.bottomLeft,
+                      colors: [Color(0xFF0A3D4A), Color(0xFF0E6B7A)],
+                    ),
+                  ),
+                  child: const Column(
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          CircleAvatar(
+                            radius: 27,
+                            backgroundColor: CaveColors.accent,
+                            child: Icon(
+                              LucideIcons.phone,
+                              color: CaveColors.primaryDark,
+                              size: 26,
+                            ),
+                          ),
+                          SizedBox(width: 14),
+                          CircleAvatar(
+                            radius: 27,
+                            backgroundColor: CaveColors.coral,
+                            child: Icon(
+                              LucideIcons.video,
+                              color: Colors.white,
+                              size: 26,
+                            ),
+                          ),
+                        ],
+                      ),
+                      SizedBox(height: 14),
+                      Text(
+                        'المكالمات الصوتية والفيديو هنا',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 19,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      SizedBox(height: 8),
+                      Text(
+                        'لا أصدقاء معتمدون بعد، لذلك لا تظهر أزرار الاتصال. ادعُ صديقك برمز دعوة من حسابي ← إدارة الدائرة، وفور قبوله ستجد بجانب اسمه زرّي «مكالمة صوتية» و«مكالمة فيديو».',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: Color(0xFFCFE6E2), height: 1.6),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             );
           }
           return ListView.builder(
@@ -433,93 +654,163 @@ class FriendsScreen extends StatelessWidget {
             itemBuilder: (context, i) {
               final friend = friends[i];
               return Padding(
-                padding: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.only(bottom: 12),
                 child: Card(
-                  child: ListTile(
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 6,
-                    ),
-                    leading: CaveAvatar(
-                      name: friend.name,
-                      avatarB64: friend.avatarB64,
-                      online: friend.isOnline,
-                    ),
-                    title: Text(
-                      friend.name,
-                      style: const TextStyle(fontWeight: FontWeight.w800),
-                    ),
-                    subtitle: Text(
-                      friend.bio.isNotEmpty
-                          ? friend.bio
-                          : (friend.isOnline ? 'متصل الآن' : 'غير متصل'),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
                       children: [
-                        IconButton(
-                          icon: const Icon(
-                            LucideIcons.phone,
-                            color: CaveColors.primary,
-                          ),
-                          onPressed: () => Navigator.push(
+                        InkWell(
+                          borderRadius: BorderRadius.circular(18),
+                          onTap: () => Navigator.push(
                             context,
                             MaterialPageRoute(
-                              builder: (_) => CallScreen(
+                              builder: (_) => FriendProfileScreen(
                                 backend: backend,
-                                other: friend,
-                                video: false,
-                                outgoing: true,
+                                me: me,
+                                friend: friend,
                               ),
                             ),
                           ),
-                        ),
-                        IconButton(
-                          icon: const Icon(
-                            LucideIcons.video,
-                            color: CaveColors.primary,
+                          child: Row(
+                            children: [
+                              CaveAvatar(
+                                name: friend.name,
+                                avatarB64: friend.avatarB64,
+                                radius: 27,
+                                online: friend.isOnline,
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      friend.name,
+                                      style: const TextStyle(
+                                        fontSize: 17,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                    Text(
+                                      friend.bio.isNotEmpty
+                                          ? friend.bio
+                                          : (friend.isOnline
+                                                ? 'متصل الآن'
+                                                : 'غير متصل'),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: friend.isOnline
+                                            ? CaveColors.confirm
+                                            : CaveColors.muted,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const Icon(
+                                LucideIcons.chevronLeft,
+                                color: CaveColors.muted,
+                              ),
+                            ],
                           ),
-                          onPressed: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => CallScreen(
-                                backend: backend,
-                                other: friend,
-                                video: true,
-                                outgoing: true,
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: FilledButton.icon(
+                                style: FilledButton.styleFrom(
+                                  minimumSize: const Size(0, 46),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                  ),
+                                ),
+                                onPressed: () async {
+                                  try {
+                                    final id = await backend.openConversation(
+                                      friend.id,
+                                    );
+                                    if (context.mounted) {
+                                      Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (_) => ChatScreen(
+                                            backend: backend,
+                                            me: me,
+                                            other: friend,
+                                            conversationId: id,
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                  } catch (e) {
+                                    if (context.mounted) {
+                                      showCaveError(context, e);
+                                    }
+                                  }
+                                },
+                                icon: const Icon(
+                                  LucideIcons.messagesSquare,
+                                  size: 18,
+                                ),
+                                label: const Text('رسالة'),
                               ),
                             ),
-                          ),
-                        ),
-                        IconButton(
-                          icon: const Icon(
-                            LucideIcons.messagesSquare,
-                            color: CaveColors.primary,
-                          ),
-                          onPressed: () async {
-                            try {
-                              final id = await backend.openConversation(
-                                friend.id,
-                              );
-                              if (context.mounted) {
-                                Navigator.push(
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: FilledButton.icon(
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: CaveColors.accent,
+                                  foregroundColor: CaveColors.primaryDark,
+                                  minimumSize: const Size(0, 46),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                  ),
+                                ),
+                                onPressed: () => Navigator.push(
                                   context,
                                   MaterialPageRoute(
-                                    builder: (_) => ChatScreen(
+                                    builder: (_) => CallScreen(
                                       backend: backend,
-                                      me: me,
                                       other: friend,
-                                      conversationId: id,
+                                      video: false,
+                                      outgoing: true,
                                     ),
                                   ),
-                                );
-                              }
-                            } catch (e) {
-                              if (context.mounted) showCaveError(context, e);
-                            }
-                          },
+                                ),
+                                icon: const Icon(LucideIcons.phone, size: 18),
+                                label: const Text('صوتية'),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: FilledButton.icon(
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: CaveColors.coral,
+                                  minimumSize: const Size(0, 46),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                  ),
+                                ),
+                                onPressed: () => Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => CallScreen(
+                                      backend: backend,
+                                      other: friend,
+                                      video: true,
+                                      outgoing: true,
+                                    ),
+                                  ),
+                                ),
+                                icon: const Icon(LucideIcons.video, size: 18),
+                                label: const Text('فيديو'),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),

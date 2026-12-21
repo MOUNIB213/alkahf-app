@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -90,12 +92,32 @@ class _AuthScreenState extends State<AuthScreen> {
                   curve: Curves.easeOutBack,
                   builder: (context, scale, child) =>
                       Transform.scale(scale: scale, child: child),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(28),
-                    child: Image.asset(
-                      'assets/branding/logo.png',
-                      width: 118,
-                      height: 118,
+                  child: Container(
+                    padding: const EdgeInsets.all(5),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(36),
+                      gradient: const LinearGradient(
+                        colors: [
+                          Color(0xFFF5B731),
+                          Color(0xFF2EC4A6),
+                          Color(0xFF38BDF8),
+                        ],
+                      ),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: Color(0x66F5B731),
+                          blurRadius: 34,
+                          offset: Offset(0, 12),
+                        ),
+                      ],
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(31),
+                      child: Image.asset(
+                        'assets/branding/logo.png',
+                        width: 122,
+                        height: 122,
+                      ),
                     ),
                   ),
                 ),
@@ -103,7 +125,7 @@ class _AuthScreenState extends State<AuthScreen> {
                 const Text(
                   'الكهف',
                   style: TextStyle(
-                    fontSize: 40,
+                    fontSize: 46,
                     fontWeight: FontWeight.w800,
                     color: Colors.white,
                   ),
@@ -126,129 +148,174 @@ class _AuthScreenState extends State<AuthScreen> {
                   backgroundColor: const Color(0xFFE8C991),
                   side: BorderSide.none,
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 16),
+                const Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    _FeaturePill(
+                      icon: LucideIcons.video,
+                      label: 'مكالمات فيديو',
+                      color: Color(0xFFF0643C),
+                    ),
+                    _FeaturePill(
+                      icon: LucideIcons.phone,
+                      label: 'مكالمات صوتية',
+                      color: Color(0xFFF5B731),
+                    ),
+                    _FeaturePill(
+                      icon: LucideIcons.messagesSquare,
+                      label: 'رسائل لحظية',
+                      color: Color(0xFF2EC4A6),
+                    ),
+                    _FeaturePill(
+                      icon: LucideIcons.bluetooth,
+                      label: 'قريب بلا نت',
+                      color: Color(0xFF38BDF8),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 22),
                 TweenAnimationBuilder<double>(
                   tween: Tween(begin: 36, end: 0),
                   duration: const Duration(milliseconds: 620),
                   curve: Curves.easeOutCubic,
                   builder: (context, dy, child) =>
                       Transform.translate(offset: Offset(0, dy), child: child),
-                  child: Container(
-                    padding: const EdgeInsets.all(20),
-                    decoration: BoxDecoration(
-                      color: CaveColors.surface.withValues(alpha: 0.97),
-                      borderRadius: BorderRadius.circular(26),
-                      boxShadow: const [
-                        BoxShadow(
-                          color: Colors.black26,
-                          blurRadius: 28,
-                          offset: Offset(0, 12),
-                        ),
-                      ],
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        SegmentedButton<bool>(
-                          segments: const [
-                            ButtonSegment(
-                              value: false,
-                              label: Text('تسجيل الدخول'),
-                            ),
-                            ButtonSegment(
-                              value: true,
-                              label: Text('حساب جديد'),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(30),
+                    child: BackdropFilter(
+                      filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+                      child: Container(
+                        padding: const EdgeInsets.all(22),
+                        decoration: BoxDecoration(
+                          color: CaveColors.surface.withValues(alpha: 0.94),
+                          borderRadius: BorderRadius.circular(30),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.65),
+                          ),
+                          boxShadow: const [
+                            BoxShadow(
+                              color: Colors.black26,
+                              blurRadius: 28,
+                              offset: Offset(0, 12),
                             ),
                           ],
-                          selected: {_signUp},
-                          onSelectionChanged: (s) =>
-                              setState(() => _signUp = s.first),
                         ),
-                        const SizedBox(height: 16),
-                        if (_signUp) ...[
-                          TextField(
-                            controller: _name,
-                            decoration: const InputDecoration(
-                              labelText: 'الاسم',
-                              prefixIcon: Icon(LucideIcons.user),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            SegmentedButton<bool>(
+                              segments: const [
+                                ButtonSegment(
+                                  value: false,
+                                  label: Text('تسجيل الدخول'),
+                                ),
+                                ButtonSegment(
+                                  value: true,
+                                  label: Text('حساب جديد'),
+                                ),
+                              ],
+                              selected: {_signUp},
+                              onSelectionChanged: (s) =>
+                                  setState(() => _signUp = s.first),
                             ),
-                          ),
-                          const SizedBox(height: 12),
-                        ],
-                        TextField(
-                          controller: _email,
-                          keyboardType: TextInputType.emailAddress,
-                          decoration: const InputDecoration(
-                            labelText: 'البريد الإلكتروني',
-                            prefixIcon: Icon(LucideIcons.mail),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        TextField(
-                          controller: _password,
-                          obscureText: !_showPassword,
-                          decoration: InputDecoration(
-                            labelText: 'كلمة المرور',
-                            prefixIcon: const Icon(LucideIcons.lock),
-                            suffixIcon: IconButton(
-                              icon: Icon(
-                                _showPassword
-                                    ? LucideIcons.eyeOff
-                                    : LucideIcons.eye,
+                            const SizedBox(height: 16),
+                            if (_signUp) ...[
+                              TextField(
+                                controller: _name,
+                                decoration: const InputDecoration(
+                                  labelText: 'الاسم',
+                                  prefixIcon: Icon(LucideIcons.user),
+                                ),
                               ),
-                              onPressed: () => setState(
-                                () => _showPassword = !_showPassword,
+                              const SizedBox(height: 12),
+                            ],
+                            TextField(
+                              controller: _email,
+                              keyboardType: TextInputType.emailAddress,
+                              decoration: const InputDecoration(
+                                labelText: 'البريد الإلكتروني',
+                                prefixIcon: Icon(LucideIcons.mail),
                               ),
                             ),
-                          ),
-                        ),
-                        if (_signUp && !widget.backend.isLocal) ...[
-                          const SizedBox(height: 12),
-                          TextField(
-                            controller: _invite,
-                            textCapitalization: TextCapitalization.characters,
-                            decoration: const InputDecoration(
-                              labelText: 'رمز الدعوة (إن وجد)',
-                              helperText: 'بدون رمز ينتظر حسابك موافقة منيب',
-                              prefixIcon: Icon(LucideIcons.keyRound),
-                            ),
-                          ),
-                        ],
-                        const SizedBox(height: 18),
-                        FilledButton(
-                          onPressed: _busy ? null : _submit,
-                          child: _busy
-                              ? const SizedBox(
-                                  width: 22,
-                                  height: 22,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2.4,
-                                    color: Colors.white,
+                            const SizedBox(height: 12),
+                            TextField(
+                              controller: _password,
+                              obscureText: !_showPassword,
+                              decoration: InputDecoration(
+                                labelText: 'كلمة المرور',
+                                prefixIcon: const Icon(LucideIcons.lock),
+                                suffixIcon: IconButton(
+                                  icon: Icon(
+                                    _showPassword
+                                        ? LucideIcons.eyeOff
+                                        : LucideIcons.eye,
                                   ),
-                                )
-                              : Text(_signUp ? 'إنشاء الحساب' : 'ادخل الكهف'),
-                        ),
-                        if (!widget.backend.isLocal) ...[
-                          const SizedBox(height: 10),
-                          OutlinedButton.icon(
-                            onPressed: _busy
-                                ? null
-                                : () => _run(
-                                    () => widget.backend.signInGoogle(
-                                      inviteCode: _invite.text,
+                                  onPressed: () => setState(
+                                    () => _showPassword = !_showPassword,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            if (_signUp && !widget.backend.isLocal) ...[
+                              const SizedBox(height: 12),
+                              TextField(
+                                controller: _invite,
+                                textCapitalization:
+                                    TextCapitalization.characters,
+                                decoration: const InputDecoration(
+                                  labelText: 'رمز الدعوة (إن وجد)',
+                                  helperText:
+                                      'بدون رمز ينتظر حسابك موافقة منيب',
+                                  prefixIcon: Icon(LucideIcons.keyRound),
+                                ),
+                              ),
+                            ],
+                            const SizedBox(height: 18),
+                            FilledButton(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: CaveColors.coral,
+                                minimumSize: const Size(0, 56),
+                              ),
+                              onPressed: _busy ? null : _submit,
+                              child: _busy
+                                  ? const SizedBox(
+                                      width: 22,
+                                      height: 22,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2.4,
+                                        color: Colors.white,
+                                      ),
+                                    )
+                                  : Text(
+                                      _signUp ? 'إنشاء الحساب' : 'ادخل الكهف',
                                     ),
-                                  ),
-                            icon: const Icon(LucideIcons.badgeCheck),
-                            label: const Text('الدخول بحساب Google'),
-                            style: OutlinedButton.styleFrom(
-                              minimumSize: const Size(0, 52),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(16),
-                              ),
                             ),
-                          ),
-                        ],
-                      ],
+                            if (!widget.backend.isLocal) ...[
+                              const SizedBox(height: 10),
+                              OutlinedButton.icon(
+                                onPressed: _busy
+                                    ? null
+                                    : () => _run(
+                                        () => widget.backend.signInGoogle(
+                                          inviteCode: _invite.text,
+                                        ),
+                                      ),
+                                icon: const Icon(LucideIcons.badgeCheck),
+                                label: const Text('الدخول بحساب Google'),
+                                style: OutlinedButton.styleFrom(
+                                  minimumSize: const Size(0, 52),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -277,6 +344,43 @@ class _AuthScreenState extends State<AuthScreen> {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _FeaturePill extends StatelessWidget {
+  const _FeaturePill({
+    required this.icon,
+    required this.label,
+    required this.color,
+  });
+  final IconData icon;
+  final String label;
+  final Color color;
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.13),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.28)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 16, color: color),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
       ),
     );
   }

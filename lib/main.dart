@@ -136,7 +136,7 @@ class _CaveShellState extends State<CaveShell> {
     return Scaffold(
       body: IndexedStack(index: _index, children: pages),
       floatingActionButton: FloatingActionButton(
-        backgroundColor: CaveColors.primary,
+        backgroundColor: CaveColors.coral,
         foregroundColor: Colors.white,
         tooltip: 'منشور جديد',
         onPressed: () => Navigator.push(
@@ -205,9 +205,17 @@ class _NavItem extends StatelessWidget {
     final color = selected ? CaveColors.primary : CaveColors.muted;
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      borderRadius: BorderRadius.circular(20),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        decoration: BoxDecoration(
+          color: selected
+              ? CaveColors.primary.withValues(alpha: 0.13)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(20),
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [

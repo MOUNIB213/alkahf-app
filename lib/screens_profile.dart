@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'backend.dart';
 import 'models.dart';
+import 'screens_chat.dart';
 import 'screens_nearby.dart';
 import 'theme.dart';
 import 'ui.dart';
@@ -20,9 +21,28 @@ class ProfileScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(18, 10, 18, 110),
         children: [
-          Card(
+          Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(30),
+              gradient: const LinearGradient(
+                begin: Alignment.topRight,
+                end: Alignment.bottomLeft,
+                colors: [
+                  Color(0xFF0A3D4A),
+                  Color(0xFF0E6B7A),
+                  Color(0xFF2EC4A6),
+                ],
+              ),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x330A3D4A),
+                  blurRadius: 24,
+                  offset: Offset(0, 12),
+                ),
+              ],
+            ),
             child: Padding(
-              padding: const EdgeInsets.all(20),
+              padding: const EdgeInsets.all(22),
               child: Column(
                 children: [
                   CaveAvatar(
@@ -34,17 +54,22 @@ class ProfileScreen extends StatelessWidget {
                   Text(
                     me.name,
                     style: const TextStyle(
-                      fontSize: 21,
+                      fontSize: 23,
                       fontWeight: FontWeight.w800,
+                      color: Colors.white,
                     ),
                   ),
                   Text(
                     me.email,
-                    style: const TextStyle(color: CaveColors.muted),
+                    style: const TextStyle(color: Color(0xFFCFE6E2)),
                   ),
                   if (me.bio.isNotEmpty) ...[
                     const SizedBox(height: 8),
-                    Text(me.bio, textAlign: TextAlign.center),
+                    Text(
+                      me.bio,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.white),
+                    ),
                   ],
                   const SizedBox(height: 12),
                   Wrap(
@@ -104,6 +129,18 @@ class ProfileScreen extends StatelessWidget {
               },
             ),
           ],
+          const SizedBox(height: 10),
+          _Tile(
+            icon: LucideIcons.video,
+            title: 'المكالمات الصوتية والفيديو',
+            subtitle: 'اختر صديقًا واضغط «صوتية» أو «فيديو»',
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => FriendsScreen(backend: backend, me: me),
+              ),
+            ),
+          ),
           const SizedBox(height: 10),
           _Tile(
             icon: LucideIcons.bluetooth,

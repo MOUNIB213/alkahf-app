@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'backend.dart';
 import 'models.dart';
+import 'screens_chat.dart';
 import 'theme.dart';
 import 'ui.dart';
 
@@ -59,6 +60,68 @@ class FeedScreen extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 110),
             children: [
               _StoriesBar(backend: backend, me: me),
+              const SizedBox(height: 14),
+              Container(
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(28),
+                  gradient: const LinearGradient(
+                    begin: Alignment.topRight,
+                    end: Alignment.bottomLeft,
+                    colors: [
+                      Color(0xFF0A3D4A),
+                      Color(0xFF0E6B7A),
+                      Color(0xFF2EC4A6),
+                    ],
+                  ),
+                  boxShadow: const [
+                    BoxShadow(
+                      color: Color(0x330A3D4A),
+                      blurRadius: 22,
+                      offset: Offset(0, 10),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'أهلًا ${me.name} 👋',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          const Text(
+                            'اتصل بأصدقائك صوتًا أو فيديو من هنا',
+                            style: TextStyle(color: Color(0xFFCFE6E2)),
+                          ),
+                        ],
+                      ),
+                    ),
+                    FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: CaveColors.coral,
+                        minimumSize: const Size(0, 48),
+                      ),
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) =>
+                              FriendsScreen(backend: backend, me: me),
+                        ),
+                      ),
+                      icon: const Icon(LucideIcons.video, size: 19),
+                      label: const Text('اتصل'),
+                    ),
+                  ],
+                ),
+              ),
               const SizedBox(height: 14),
               if (snap.connectionState == ConnectionState.waiting &&
                   posts.isEmpty)

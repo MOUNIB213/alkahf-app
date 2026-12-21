@@ -262,6 +262,57 @@ class _CaveSkyPainter extends CustomPainter {
           ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
       );
     }
+    // شرائط ضوئية متموّجة (أورورا) تتحرك ببطء
+    for (var band = 0; band < 3; band++) {
+      final path = Path();
+      for (var x = 0.0; x <= w; x += 18) {
+        final y =
+            h * (0.16 + band * 0.075) +
+            26 *
+                sin(
+                  (x / w * 2.2 + t * (band.isEven ? 1 : -1) + band * 0.35) * pi,
+                );
+        x == 0 ? path.moveTo(x, y) : path.lineTo(x, y);
+      }
+      canvas.drawPath(
+        path,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 20 - band * 4
+          ..strokeCap = StrokeCap.round
+          ..color = [
+            const Color(0xFF2EC4A6),
+            const Color(0xFF38BDF8),
+            const Color(0xFFF5B731),
+          ][band].withValues(alpha: 0.10)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 14),
+      );
+    }
+    // تلال ليلية متطبقة في الأسفل
+    for (var layer = 0; layer < 3; layer++) {
+      final base = h * (0.82 + layer * 0.055);
+      final hill = Path()
+        ..moveTo(0, h)
+        ..lineTo(0, base);
+      for (var x = 0.0; x <= w; x += 24) {
+        hill.lineTo(
+          x,
+          base - 26 * sin((x / w * 1.6 + layer * 0.7 + t * 0.15) * pi),
+        );
+      }
+      hill
+        ..lineTo(w, h)
+        ..close();
+      canvas.drawPath(
+        hill,
+        Paint()
+          ..color = [
+            const Color(0xFF0B4A57),
+            const Color(0xFF083A47),
+            const Color(0xFF062E3A),
+          ][layer].withValues(alpha: 0.55 + layer * 0.2),
+      );
+    }
     // قوس الكهف الرملي في الأسفل
     final arch = Path()
       ..moveTo(-w * 0.18, h)

@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 /// هوية «الكهف»: رمل دافئ + أخضر مزرقّ عميق + كهرماني.
 /// لا بنفسجي ولا وردي. الأخضر للتأكيد فقط.
 abstract final class CaveColors {
-  static const bg = Color(0xFFF6F0E4);
+  static const bg = Color(0xFFFFF4DF);
   static const surface = Color(0xFFFFFCF5);
   static const ink = Color(0xFF17323B);
   static const muted = Color(0xFF6B7B80);
@@ -14,6 +14,10 @@ abstract final class CaveColors {
   static const line = Color(0xFFE4D9C4);
   static const danger = Color(0xFFB3261E);
   static const confirm = Color(0xFF1E7D46);
+  static const coral = Color(0xFFF0643C);
+  static const mint = Color(0xFF2EC4A6);
+  static const sky = Color(0xFF38BDF8);
+  static const cream = Color(0xFFFFF7E6);
 }
 
 ThemeData caveTheme() {
@@ -46,9 +50,10 @@ ThemeData caveTheme() {
     ),
     cardTheme: CardThemeData(
       color: CaveColors.surface,
-      elevation: 0,
+      elevation: 3,
+      shadowColor: const Color(0xFF0A3D4A).withValues(alpha: 0.14),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(26),
         side: const BorderSide(color: CaveColors.line),
       ),
       margin: EdgeInsets.zero,
@@ -74,7 +79,7 @@ ThemeData caveTheme() {
         backgroundColor: CaveColors.primary,
         foregroundColor: Colors.white,
         minimumSize: const Size(0, 52),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         textStyle: const TextStyle(
           fontFamily: 'Tajawal',
           fontSize: 16,
