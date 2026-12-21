@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "567669761235",
+    "project_id": "alkahf-mounib",
+    "storage_bucket": "alkahf-mounib.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:567669761235:android:3d54e2be8bd28f375be026",
+        "android_client_info": {
+          "package_name": "com.mounibdev.alkahf"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "567669761235-a8llq80kbusognukul8j5tn21kel7ade.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAnlTOiHUwj_wx3ed2iZ28Zv1kZHeqzNhs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "567669761235-a8llq80kbusognukul8j5tn21kel7ade.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

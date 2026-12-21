@@ -1,0 +1,347 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:uuid/uuid.dart';
+
+import 'backend.dart';
+import 'models.dart';
+
+/// وضع التجربة المحلي: كل شيء على هذا الجهاز فقط، بلا بيانات وهمية.
+/// يبدأ فارغًا؛ تنشئ حسابك وتنشر منشوراتك وقصصك الحقيقية.
+/// الرسائل والمكالمات بين الأصدقاء تحتاج Firebase (راجع SETUP.md).
+class LocalBackend implements CaveBackend {
+  LocalBackend(this._prefs) {
+    _load();
+  }
+  final SharedPreferences _prefs;
+  static const _key = 'alkahf_local_v1';
+  final _uuid = const Uuid();
+  final _changes = StreamController<int>.broadcast();
+  int _version = 0;
+
+  CaveUser? _me;
+  String _password = '';
+  final List<Post> _posts = [];
+  final Map<String, List<CaveComment>> _comments = {};
+  final List<Story> _stories = [];
+  final List<CaveNotification> _notifications = [];
+
+  @override
+  bool get isLocal => true;
+  @override
+  String get modeLabel => 'وضع التجربة المحلي — على هذا الجهاز فقط';
+  @override
+  CaveUser? get currentUser => _signedOut ? null : _me;
+
+  void _load() {
+    final raw = _prefs.getString(_key);
+    if (raw == null) return;
+    try {
+      final m = jsonDecode(raw) as Map<String, dynamic>;
+      if (m['me'] != null) {
+        _me = CaveUser.fromMap('local-me', m['me'] as Map<String, dynamic>);
+      }
+      _password = m['password']?.toString() ?? '';
+      for (final p in (m['posts'] as List? ?? [])) {
+        final pm = p as Map<String, dynamic>;
+        _posts.add(Post.fromMap(pm['id'].toString(), pm));
+      }
+      for (final s in (m['stories'] as List? ?? [])) {
+        final sm = s as Map<String, dynamic>;
+        _stories.add(Story.fromMap(sm['id'].toString(), sm));
+      }
+      final cm = m['comments'] as Map<String, dynamic>? ?? {};
+      cm.forEach((postId, list) {
+        _comments[postId] = [
+          for (final c in (list as List))
+            CaveComment.fromMap(
+              (c as Map<String, dynamic>)['id'].toString(),
+              c,
+            ),
+        ];
+      });
+    } catch (_) {
+      // بيانات تالفة: نبدأ فارغين بدل أن ينهار التطبيق.
+    }
+  }
+
+  Future<void> _save() async {
+    await _prefs.setString(
+      _key,
+      jsonEncode({
+        'me': _me?.toMap(),
+        'password': _password,
+        'posts': [
+          for (final p in _posts) {'id': p.id, ...p.toMap()},
+        ],
+        'stories': [
+          for (final s in _stories) {'id': s.id, ...s.toMap()},
+        ],
+        'comments': {
+          for (final e in _comments.entries)
+            e.key: [
+              for (final c in e.value) {'id': c.id, ...c.toMap()},
+            ],
+        },
+      }),
+    );
+    _changes.add(++_version);
+  }
+
+  Stream<T> _watch<T>(T Function() read) async* {
+    yield read();
+    await for (final _ in _changes.stream) {
+      yield read();
+    }
+  }
+
+  CaveUser get _requireMe {
+    final me = _me;
+    if (me == null) throw 'سجّل الدخول أولًا';
+    return me;
+  }
+
+  @override
+  Stream<CaveUser?> authState() => _watch(() => _signedOut ? null : _me);
+
+  @override
+  Future<void> signUp(
+    String name,
+    String email,
+    String password, {
+    String inviteCode = '',
+  }) async {
+    _me = CaveUser(
+      id: 'local-me',
+      name: name.trim(),
+      email: email.trim(),
+      role: 'admin',
+      status: 'approved',
+      lastSeen: nowMs(),
+      createdAt: nowMs(),
+    );
+    _password = password;
+    _signedOut = false;
+    await _save();
+  }
+
+  @override
+  Future<void> signIn(String email, String password) async {
+    if (_me == null) throw 'لا حساب محلي بعد، أنشئ حسابًا أولًا';
+    if (_me!.email != email.trim() || _password != password) {
+      throw 'البريد أو كلمة المرور غير صحيحة';
+    }
+    _me = _me!.copyWith(lastSeen: nowMs());
+    _signedOut = false;
+    await _save();
+  }
+
+  @override
+  Future<void> signInGoogle({String inviteCode = ''}) async =>
+      throw 'دخول Google يعمل بعد ربط Firebase (راجع SETUP.md)';
+
+  @override
+  Future<void> signOut() async {
+    // نبقي الحساب المحلي محفوظًا لكن نخرج من الجلسة بعلم منفصل.
+    await _prefs.setBool('alkahf_local_signed_out', true);
+    _signedOut = true;
+    _changes.add(++_version);
+  }
+
+  bool _signedOut = false;
+
+  @override
+  Future<void> touchPresence() async {
+    if (_me != null) {
+      _me = _me!.copyWith(lastSeen: nowMs());
+      await _save();
+    }
+  }
+
+  @override
+  Stream<List<CaveUser>> users() =>
+      _watch(() => _me == null || _signedOut ? [] : [_me!]);
+  @override
+  Stream<List<CaveUser>> pendingUsers() => _watch(() => const []);
+  @override
+  Future<void> setUserStatus(String userId, String status) async {}
+  @override
+  Future<String> createInvite() async =>
+      throw 'رموز الدعوة تعمل بعد ربط Firebase';
+  @override
+  Stream<List<Invite>> invites() => _watch(() => const []);
+
+  @override
+  Future<void> updateProfile({
+    String? name,
+    String? bio,
+    String? avatarB64,
+  }) async {
+    guardImageSize(avatarB64);
+    _me = _requireMe.copyWith(name: name, bio: bio, avatarB64: avatarB64);
+    await _save();
+  }
+
+  @override
+  Stream<List<Post>> posts() => _watch(() {
+    final list = [..._posts]
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return list;
+  });
+
+  @override
+  Future<void> createPost(String text, {String? imageB64}) async {
+    guardImageSize(imageB64);
+    final me = _requireMe;
+    _posts.add(
+      Post(
+        id: _uuid.v4(),
+        authorId: me.id,
+        authorName: me.name,
+        authorAvatarB64: me.avatarB64,
+        text: text.trim(),
+        imageB64: imageB64,
+        createdAt: nowMs(),
+      ),
+    );
+    await _save();
+  }
+
+  @override
+  Future<void> deletePost(String postId) async {
+    _posts.removeWhere((p) => p.id == postId);
+    _comments.remove(postId);
+    await _save();
+  }
+
+  @override
+  Future<void> toggleLike(Post post) async {
+    final me = _requireMe;
+    final i = _posts.indexWhere((p) => p.id == post.id);
+    if (i < 0) return;
+    final likes = [..._posts[i].likes];
+    likes.contains(me.id) ? likes.remove(me.id) : likes.add(me.id);
+    final p = _posts[i];
+    _posts[i] = Post(
+      id: p.id,
+      authorId: p.authorId,
+      authorName: p.authorName,
+      authorAvatarB64: p.authorAvatarB64,
+      text: p.text,
+      imageB64: p.imageB64,
+      likes: likes,
+      commentCount: p.commentCount,
+      createdAt: p.createdAt,
+    );
+    await _save();
+  }
+
+  @override
+  Stream<List<CaveComment>> comments(String postId) =>
+      _watch(() => [...?_comments[postId]]);
+
+  @override
+  Future<void> addComment(Post post, String text) async {
+    final me = _requireMe;
+    (_comments[post.id] ??= []).add(
+      CaveComment(
+        id: _uuid.v4(),
+        authorId: me.id,
+        authorName: me.name,
+        authorAvatarB64: me.avatarB64,
+        text: text.trim(),
+        createdAt: nowMs(),
+      ),
+    );
+    final i = _posts.indexWhere((p) => p.id == post.id);
+    if (i >= 0) {
+      final p = _posts[i];
+      _posts[i] = Post(
+        id: p.id,
+        authorId: p.authorId,
+        authorName: p.authorName,
+        authorAvatarB64: p.authorAvatarB64,
+        text: p.text,
+        imageB64: p.imageB64,
+        likes: p.likes,
+        commentCount: _comments[post.id]!.length,
+        createdAt: p.createdAt,
+      );
+    }
+    await _save();
+  }
+
+  @override
+  Stream<List<Story>> stories() => _watch(
+    () => [
+      for (final s in _stories)
+        if (s.isLive) s,
+    ]..sort((a, b) => b.createdAt.compareTo(a.createdAt)),
+  );
+
+  @override
+  Future<void> addStory({String? imageB64, String caption = ''}) async {
+    guardImageSize(imageB64);
+    final me = _requireMe;
+    _stories.add(
+      Story(
+        id: _uuid.v4(),
+        authorId: me.id,
+        authorName: me.name,
+        authorAvatarB64: me.avatarB64,
+        imageB64: imageB64,
+        caption: caption.trim(),
+        createdAt: nowMs(),
+      ),
+    );
+    await _save();
+  }
+
+  @override
+  Stream<List<Conversation>> conversations() => _watch(() => const []);
+  @override
+  Future<String> openConversation(String otherId) async =>
+      throw 'الرسائل بين الأصدقاء تحتاج ربط Firebase';
+  @override
+  Stream<List<Message>> messages(String conversationId) =>
+      _watch(() => const []);
+  @override
+  Future<void> sendMessage(
+    String conversationId,
+    String text, {
+    String? imageB64,
+  }) async => throw 'الرسائل بين الأصدقاء تحتاج ربط Firebase';
+  @override
+  Future<void> markConversationRead(String conversationId) async {}
+
+  @override
+  Stream<List<CaveNotification>> notifications() =>
+      _watch(() => [..._notifications]);
+  @override
+  Future<void> markNotificationsRead() async {}
+
+  @override
+  Future<String> startCall({
+    required String calleeId,
+    required bool video,
+    required String offerSdp,
+  }) async => throw 'المكالمات تحتاج ربط Firebase للإشارة';
+  @override
+  Stream<CallDoc?> callStream(String callId) => _watch(() => null);
+  @override
+  Stream<List<CallDoc>> incomingCalls() => _watch(() => const []);
+  @override
+  Future<void> updateCall(String callId, Map<String, dynamic> fields) async {}
+  @override
+  Future<void> addIceCandidate(
+    String callId,
+    String side,
+    Map<String, dynamic> candidate,
+  ) async {}
+  @override
+  Stream<List<Map<String, dynamic>>> iceCandidates(
+    String callId,
+    String side,
+  ) => _watch(() => const []);
+}

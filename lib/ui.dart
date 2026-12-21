@@ -1,0 +1,286 @@
+import 'dart:convert';
+import 'dart:math';
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+
+import 'theme.dart';
+
+Uint8List? b64Bytes(String? b64) {
+  if (b64 == null || b64.isEmpty) return null;
+  try {
+    return base64Decode(b64);
+  } catch (_) {
+    return null;
+  }
+}
+
+/// اختيار صورة مضغوطة وتحويلها base64 (حد Firestore 1MB للوثيقة).
+Future<String?> pickImageB64({bool camera = false}) async {
+  final file = await ImagePicker().pickImage(
+    source: camera ? ImageSource.camera : ImageSource.gallery,
+    maxWidth: 1080,
+    maxHeight: 1080,
+    imageQuality: 68,
+  );
+  if (file == null) return null;
+  final bytes = await file.readAsBytes();
+  if (bytes.length > 480000) {
+    throw 'الصورة كبيرة جدًا حتى بعد الضغط، اختر صورة أصغر';
+  }
+  return base64Encode(bytes);
+}
+
+class CaveAvatar extends StatelessWidget {
+  const CaveAvatar({
+    super.key,
+    required this.name,
+    this.avatarB64,
+    this.radius = 22,
+    this.online = false,
+  });
+  final String name;
+  final String? avatarB64;
+  final double radius;
+  final bool online;
+
+  @override
+  Widget build(BuildContext context) {
+    final bytes = b64Bytes(avatarB64);
+    final initial = name.trim().isEmpty ? '؟' : name.trim().characters.first;
+    return Stack(
+      children: [
+        CircleAvatar(
+          radius: radius,
+          backgroundColor: CaveColors.primaryDark,
+          backgroundImage: bytes == null ? null : MemoryImage(bytes),
+          child: bytes == null
+              ? Text(
+                  initial,
+                  style: TextStyle(
+                    color: CaveColors.sand,
+                    fontSize: radius * 0.8,
+                    fontWeight: FontWeight.w800,
+                  ),
+                )
+              : null,
+        ),
+        if (online)
+          PositionedDirectional(
+            end: 0,
+            bottom: 0,
+            child: Container(
+              width: radius * 0.55,
+              height: radius * 0.55,
+              decoration: BoxDecoration(
+                color: CaveColors.confirm,
+                shape: BoxShape.circle,
+                border: Border.all(color: CaveColors.surface, width: 2),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+String timeAgo(int ms) {
+  if (ms == 0) return '';
+  final diff = DateTime.now().millisecondsSinceEpoch - ms;
+  final minutes = diff ~/ 60000;
+  if (minutes < 1) return 'الآن';
+  if (minutes < 60) return 'قبل $minutes د';
+  final hours = minutes ~/ 60;
+  if (hours < 24) return 'قبل $hours س';
+  return 'قبل ${hours ~/ 24} يوم';
+}
+
+void showCaveError(BuildContext context, Object error) {
+  final msg = error.toString().replaceFirst('Exception: ', '');
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(content: Text(msg), backgroundColor: CaveColors.danger),
+  );
+}
+
+void showCaveOk(BuildContext context, String msg) {
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(content: Text(msg), backgroundColor: CaveColors.confirm),
+  );
+}
+
+class EmptyState extends StatelessWidget {
+  const EmptyState({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.subtitle,
+  });
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(18),
+              decoration: const BoxDecoration(
+                color: Color(0xFFEFE6D2),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, size: 34, color: CaveColors.primary),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+            ),
+            if (subtitle != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                subtitle!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: CaveColors.muted),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// خلفية موشن غرافيك لشاشة الدخول: سماء ليلية عميقة، نجوم تتلألأ،
+/// هالة قمر نابضة، كرات ضوئية عائمة، وقوس كهف رملي في الأسفل.
+/// تحترم تقليل الحركة في النظام.
+class AnimatedCaveBackground extends StatefulWidget {
+  const AnimatedCaveBackground({super.key, required this.child});
+  final Widget child;
+  @override
+  State<AnimatedCaveBackground> createState() => _AnimatedCaveBackgroundState();
+}
+
+class _AnimatedCaveBackgroundState extends State<AnimatedCaveBackground>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c;
+
+  @override
+  void initState() {
+    super.initState();
+    _c = AnimationController(vsync: this, duration: const Duration(seconds: 14))
+      ..repeat();
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reduce = MediaQuery.of(context).disableAnimations;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        const DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xFF06222E), Color(0xFF0A3D4A), Color(0xFF0E5A68)],
+            ),
+          ),
+        ),
+        AnimatedBuilder(
+          animation: _c,
+          builder: (context, _) =>
+              CustomPaint(painter: _CaveSkyPainter(reduce ? 0.25 : _c.value)),
+        ),
+        widget.child,
+      ],
+    );
+  }
+}
+
+class _CaveSkyPainter extends CustomPainter {
+  _CaveSkyPainter(this.t);
+  final double t;
+  static final _stars = _makeStars();
+  static List<Offset> _makeStars() {
+    final rnd = Random(42);
+    return [
+      for (var i = 0; i < 90; i++)
+        Offset(rnd.nextDouble(), rnd.nextDouble() * 0.62),
+    ];
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    // نجوم تتلألأ
+    for (var i = 0; i < _stars.length; i++) {
+      final s = _stars[i];
+      final tw = 0.35 + 0.65 * (0.5 + 0.5 * sin((t * 2 * pi) + i * 1.7));
+      final paint = Paint()
+        ..color = const Color(0xFFFFF3C4).withValues(alpha: tw * 0.9);
+      canvas.drawCircle(Offset(s.dx * w, s.dy * h), 1.1 + tw * 1.3, paint);
+    }
+    // هالة القمر النابضة
+    final moon = Offset(w * 0.78, h * 0.14);
+    final pulse = 1 + 0.06 * sin(t * 2 * pi);
+    canvas.drawCircle(
+      moon,
+      74 * pulse,
+      Paint()
+        ..color = const Color(0xFFFFD66E).withValues(alpha: 0.14)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 34),
+    );
+    canvas.drawCircle(moon, 34, Paint()..color = const Color(0xFFFFD66E));
+    canvas.drawCircle(
+      Offset(moon.dx + 15, moon.dy - 9),
+      30,
+      Paint()..color = const Color(0xFF0A3644),
+    );
+    // كرات ضوئية عائمة
+    for (var i = 0; i < 5; i++) {
+      final phase = (t + i * 0.21) % 1.0;
+      final x = w * (0.12 + i * 0.19) + 16 * sin(phase * 2 * pi);
+      final y = h * (0.86 - phase * 0.55);
+      final alpha = sin(phase * pi) * 0.35;
+      canvas.drawCircle(
+        Offset(x, y),
+        5.0 + i,
+        Paint()
+          ..color = const Color(0xFF7FD1C0).withValues(alpha: alpha)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
+      );
+    }
+    // قوس الكهف الرملي في الأسفل
+    final arch = Path()
+      ..moveTo(-w * 0.18, h)
+      ..quadraticBezierTo(w * 0.5, h * 0.52, w * 1.18, h)
+      ..close();
+    canvas.drawPath(
+      arch,
+      Paint()..color = const Color(0xFFE8C991).withValues(alpha: 0.16),
+    );
+    final arch2 = Path()
+      ..moveTo(-w * 0.05, h)
+      ..quadraticBezierTo(w * 0.5, h * 0.62, w * 1.05, h)
+      ..close();
+    canvas.drawPath(
+      arch2,
+      Paint()..color = const Color(0xFFE8C991).withValues(alpha: 0.22),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_CaveSkyPainter old) => old.t != t;
+}
