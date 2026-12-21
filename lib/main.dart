@@ -14,6 +14,8 @@ import 'models.dart';
 import 'screens_auth.dart';
 import 'screens_chat.dart';
 import 'screens_home.dart';
+import 'push_service.dart';
+import 'screens_extra.dart';
 import 'screens_profile.dart';
 import 'theme.dart';
 import 'ui.dart';
@@ -27,6 +29,12 @@ Future<void> main() async {
   } else {
     backend = LocalBackend(await SharedPreferences.getInstance());
   }
+  final prefs = await SharedPreferences.getInstance();
+  caveThemeMode.value = ThemeMode.values.firstWhere(
+    (m) => m.name == prefs.getString('theme_mode'),
+    orElse: () => ThemeMode.system,
+  );
+  caveReduceMotion.value = prefs.getBool('reduce_motion') ?? false;
   runApp(AlkahfApp(backend: backend));
 }
 
@@ -36,33 +44,38 @@ class AlkahfApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'الكهف',
-      debugShowCheckedModeBanner: false,
-      theme: caveTheme(),
-      builder: (context, child) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: child ?? const SizedBox.shrink(),
-      ),
-      home: StreamBuilder<CaveUser?>(
-        stream: backend.authState(),
-        builder: (context, snap) {
-          if (snap.connectionState == ConnectionState.waiting) {
-            return const Scaffold(
-              body: AnimatedCaveBackground(
-                child: Center(
-                  child: CircularProgressIndicator(color: Colors.white),
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: caveThemeMode,
+      builder: (context, mode, _) => MaterialApp(
+        title: 'الكهف',
+        debugShowCheckedModeBanner: false,
+        theme: caveTheme(),
+        darkTheme: caveTheme(dark: true),
+        themeMode: mode,
+        builder: (context, child) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: child ?? const SizedBox.shrink(),
+        ),
+        home: StreamBuilder<CaveUser?>(
+          stream: backend.authState(),
+          builder: (context, snap) {
+            if (snap.connectionState == ConnectionState.waiting) {
+              return const Scaffold(
+                body: AnimatedCaveBackground(
+                  child: Center(
+                    child: CircularProgressIndicator(color: Colors.white),
+                  ),
                 ),
-              ),
-            );
-          }
-          final user = snap.data;
-          if (user == null) return AuthScreen(backend: backend);
-          if (!user.isApproved) {
-            return PendingScreen(backend: backend, user: user);
-          }
-          return CaveShell(backend: backend, me: user);
-        },
+              );
+            }
+            final user = snap.data;
+            if (user == null) return AuthScreen(backend: backend);
+            if (!user.isApproved) {
+              return PendingScreen(backend: backend, user: user);
+            }
+            return CaveShell(backend: backend, me: user);
+          },
+        ),
       ),
     );
   }
@@ -88,6 +101,7 @@ class _CaveShellState extends State<CaveShell> {
   void initState() {
     super.initState();
     widget.backend.touchPresence();
+    CavePush.init(widget.backend);
     _presenceTimer = Timer.periodic(
       const Duration(minutes: 1),
       (_) => widget.backend.touchPresence(),
@@ -130,7 +144,7 @@ class _CaveShellState extends State<CaveShell> {
     final pages = [
       FeedScreen(backend: widget.backend, me: widget.me),
       MessagesScreen(backend: widget.backend, me: widget.me),
-      FriendsScreen(backend: widget.backend, me: widget.me),
+      CallsScreen(backend: widget.backend, me: widget.me),
       ProfileScreen(backend: widget.backend, me: widget.me),
     ];
     return Scaffold(
@@ -150,7 +164,6 @@ class _CaveShellState extends State<CaveShell> {
       ),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
       bottomNavigationBar: BottomAppBar(
-        color: CaveColors.surface,
         shape: const CircularNotchedRectangle(),
         notchMargin: 8,
         child: Row(
@@ -170,8 +183,8 @@ class _CaveShellState extends State<CaveShell> {
             ),
             const SizedBox(width: 52),
             _NavItem(
-              icon: LucideIcons.users,
-              label: 'الأصدقاء',
+              icon: LucideIcons.phoneCall,
+              label: 'المكالمات',
               selected: _index == 2,
               onTap: () => setState(() => _index = 2),
             ),

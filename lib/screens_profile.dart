@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'backend.dart';
 import 'models.dart';
 import 'screens_chat.dart';
+import 'screens_extra.dart';
 import 'screens_nearby.dart';
 import 'theme.dart';
 import 'ui.dart';
@@ -149,6 +150,41 @@ class ProfileScreen extends StatelessWidget {
             onTap: () => Navigator.push(
               context,
               MaterialPageRoute(builder: (_) => NearbyScreen(me: me)),
+            ),
+          ),
+          const SizedBox(height: 10),
+          _Tile(
+            icon: LucideIcons.bookmark,
+            title: 'المنشورات المحفوظة',
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => SavedPostsScreen(backend: backend, me: me),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          _Tile(
+            icon: LucideIcons.users,
+            title: 'الأصدقاء',
+            subtitle: 'كل أعضاء الدائرة المعتمدين',
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => FriendsScreen(backend: backend, me: me),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          _Tile(
+            icon: LucideIcons.settings,
+            title: 'الإعدادات',
+            subtitle: 'المظهر والحركة والخصوصية والإشعارات',
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => SettingsScreen(backend: backend, me: me),
+              ),
             ),
           ),
           const SizedBox(height: 10),

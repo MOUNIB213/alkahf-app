@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 
+/// وضع المظهر وتقليل الحركة — يضبطهما المستخدم من الإعدادات ويُحفظان محليًا.
+final caveThemeMode = ValueNotifier<ThemeMode>(ThemeMode.system);
+final caveReduceMotion = ValueNotifier<bool>(false);
+
 /// هوية «الكهف»: رمل دافئ + أخضر مزرقّ عميق + كهرماني.
 /// لا بنفسجي ولا وردي. الأخضر للتأكيد فقط.
 abstract final class CaveColors {
@@ -20,36 +24,36 @@ abstract final class CaveColors {
   static const cream = Color(0xFFFFF7E6);
 }
 
-ThemeData caveTheme() {
+ThemeData caveTheme({bool dark = false}) {
+  final bg = dark ? const Color(0xFF0B1D24) : CaveColors.bg;
+  final surface = dark ? const Color(0xFF12303A) : CaveColors.surface;
+  final ink = dark ? const Color(0xFFF3E9D2) : CaveColors.ink;
   final base = ThemeData(
     useMaterial3: true,
     fontFamily: 'Tajawal',
-    scaffoldBackgroundColor: CaveColors.bg,
+    scaffoldBackgroundColor: bg,
     colorScheme: ColorScheme.fromSeed(
       seedColor: CaveColors.primary,
-      brightness: Brightness.light,
-      surface: CaveColors.surface,
+      brightness: dark ? Brightness.dark : Brightness.light,
+      surface: surface,
     ),
   );
   return base.copyWith(
-    textTheme: base.textTheme.apply(
-      bodyColor: CaveColors.ink,
-      displayColor: CaveColors.ink,
-    ),
-    appBarTheme: const AppBarTheme(
-      backgroundColor: CaveColors.bg,
-      foregroundColor: CaveColors.ink,
+    textTheme: base.textTheme.apply(bodyColor: ink, displayColor: ink),
+    appBarTheme: AppBarTheme(
+      backgroundColor: bg,
+      foregroundColor: ink,
       elevation: 0,
       centerTitle: false,
       titleTextStyle: TextStyle(
         fontFamily: 'Tajawal',
         fontSize: 22,
         fontWeight: FontWeight.w800,
-        color: CaveColors.ink,
+        color: ink,
       ),
     ),
     cardTheme: CardThemeData(
-      color: CaveColors.surface,
+      color: surface,
       elevation: 3,
       shadowColor: const Color(0xFF0A3D4A).withValues(alpha: 0.14),
       shape: RoundedRectangleBorder(
@@ -60,7 +64,7 @@ ThemeData caveTheme() {
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: CaveColors.surface,
+      fillColor: surface,
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
         borderSide: const BorderSide(color: CaveColors.line),
@@ -88,7 +92,7 @@ ThemeData caveTheme() {
       ),
     ),
     chipTheme: base.chipTheme.copyWith(
-      backgroundColor: CaveColors.surface,
+      backgroundColor: surface,
       side: const BorderSide(color: CaveColors.line),
     ),
   );

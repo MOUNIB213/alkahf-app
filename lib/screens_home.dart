@@ -55,7 +55,9 @@ class FeedScreen extends StatelessWidget {
       body: StreamBuilder<List<Post>>(
         stream: backend.posts(),
         builder: (context, snap) {
-          final posts = snap.data ?? [];
+          final posts = (snap.data ?? [])
+              .where((p) => !me.blockedIds.contains(p.authorId))
+              .toList();
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 110),
             children: [
@@ -220,7 +222,8 @@ class _StoriesBar extends StatelessWidget {
                   onTap: () => Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (_) => _StoryViewer(story: story),
+                      builder: (_) =>
+                          _StoryViewer(story: story, backend: backend, me: me),
                     ),
                   ),
                 ),
@@ -305,10 +308,17 @@ class _StoryBubble extends StatelessWidget {
 }
 
 class _StoryViewer extends StatelessWidget {
-  const _StoryViewer({required this.story});
+  const _StoryViewer({
+    required this.story,
+    required this.backend,
+    required this.me,
+  });
   final Story story;
+  final CaveBackend backend;
+  final CaveUser me;
   @override
   Widget build(BuildContext context) {
+    backend.viewStory(story);
     final bytes = b64Bytes(story.imageB64);
     return Scaffold(
       backgroundColor: Colors.black,
@@ -352,6 +362,14 @@ class _StoryViewer extends StatelessWidget {
                   ),
                 ),
                 const Spacer(),
+                if (story.authorId == me.id)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 22),
+                    child: Text(
+                      'شاهدها ${story.viewers.length}',
+                      style: const TextStyle(color: Colors.white70),
+                    ),
+                  ),
                 if (story.caption.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.all(22),
@@ -478,6 +496,14 @@ class _PostCard extends StatelessWidget {
                   active: liked,
                   activeColor: CaveColors.danger,
                   onTap: () => backend.toggleLike(post),
+                ),
+                const SizedBox(width: 8),
+                _ActionButton(
+                  icon: LucideIcons.bookmark,
+                  label: post.savedBy.contains(me.id) ? 'محفوظ' : 'حفظ',
+                  active: post.savedBy.contains(me.id),
+                  activeColor: CaveColors.accent,
+                  onTap: () => backend.toggleSavePost(post),
                 ),
                 const SizedBox(width: 8),
                 _ActionButton(

@@ -102,6 +102,7 @@ class FirebaseBackend implements CaveBackend {
       password: password,
     );
     await _ensureUserDoc(cred.user!, name, inviteCode: inviteCode);
+    if (!cred.user!.emailVerified) await cred.user!.sendEmailVerification();
   }
 
   @override
@@ -221,8 +222,13 @@ class FirebaseBackend implements CaveBackend {
       .map((s) => [for (final d in s.docs) Post.fromMap(d.id, d.data())]);
 
   @override
-  Future<void> createPost(String text, {String? imageB64}) async {
+  Future<void> createPost(
+    String text, {
+    String? imageB64,
+    String? videoB64,
+  }) async {
     guardImageSize(imageB64);
+    guardImageSize(videoB64);
     final me = _requireMe;
     await _posts.add(
       Post(
@@ -232,6 +238,11 @@ class FirebaseBackend implements CaveBackend {
         authorAvatarB64: me.avatarB64,
         text: text.trim(),
         imageB64: imageB64,
+        videoB64: videoB64,
+        mentions: RegExp(r'@(\S+)')
+            .allMatches(text)
+            .map((m) => m.group(1)!)
+            .toList(),
         createdAt: nowMs(),
       ).toMap(),
     );
@@ -280,7 +291,7 @@ class FirebaseBackend implements CaveBackend {
       );
 
   @override
-  Future<void> addComment(Post post, String text) async {
+  Future<void> addComment(Post post, String text, {String? parentId}) async {
     final me = _requireMe;
     await _posts
         .doc(post.id)
@@ -292,6 +303,7 @@ class FirebaseBackend implements CaveBackend {
             authorName: me.name,
             authorAvatarB64: me.avatarB64,
             text: text.trim(),
+            parentId: parentId,
             createdAt: nowMs(),
           ).toMap(),
         );
@@ -371,39 +383,89 @@ class FirebaseBackend implements CaveBackend {
     String conversationId,
     String text, {
     String? imageB64,
+    String kind = 'text',
+    String? mediaB64,
+    String fileName = '',
+    int durationMs = 0,
+    double? lat,
+    double? lng,
+    Message? replyTo,
   }) async {
     guardImageSize(imageB64);
+    guardImageSize(mediaB64);
     final me = _requireMe;
     final ref = _db.collection('conversations').doc(conversationId);
     final conv = Conversation.fromMap(
       conversationId,
       (await ref.get()).data() ?? {},
     );
-    final other = conv.otherId(me.id);
+    if (!conv.members.contains(me.id)) throw 'لست عضوًا في هذه المحادثة';
     await ref
         .collection('messages')
         .add(
           Message(
             id: '',
             senderId: me.id,
+            senderName: me.name,
             text: text.trim(),
             imageB64: imageB64,
+            kind: kind,
+            mediaB64: mediaB64,
+            fileName: fileName,
+            durationMs: durationMs,
+            lat: lat,
+            lng: lng,
+            replyToId: replyTo?.id,
+            replyText: replyTo?.displayText ?? '',
+            readBy: [me.id],
             createdAt: nowMs(),
           ).toMap(),
         );
+    final label = switch (kind) {
+      'image' => 'صورة',
+      'voice' => 'رسالة صوتية',
+      'video' => 'فيديو',
+      'file' => fileName.isEmpty ? 'ملف' : fileName,
+      'location' => 'موقع',
+      _ => text.trim(),
+    };
     await ref.update({
-      'lastText': text.trim().isEmpty ? 'صورة' : text.trim(),
+      'lastText': label,
       'lastAt': nowMs(),
-      'unread.$other': FieldValue.increment(1),
+      for (final m in conv.members.where((m) => m != me.id))
+        'unread.$m': FieldValue.increment(1),
+      'typing.${me.id}': 0,
     });
-    await _notify(other, 'message', 'أرسل لك رسالة');
+    for (final m in conv.members.where(
+      (m) => m != me.id && !me.mutedIds.contains(m),
+    )) {
+      await _notify(
+        m,
+        'message',
+        conv.isGroup ? 'رسالة في ${conv.title}' : 'أرسل لك رسالة',
+      );
+    }
   }
 
   @override
   Future<void> markConversationRead(String conversationId) async {
-    await _db.collection('conversations').doc(conversationId).update({
-      'unread.${_requireMe.id}': 0,
-    });
+    final me = _requireMe;
+    final ref = _db.collection('conversations').doc(conversationId);
+    await ref.update({'unread.${me.id}': 0});
+    final snap = await ref
+        .collection('messages')
+        .orderBy('createdAt', descending: true)
+        .limit(50)
+        .get();
+    final batch = _db.batch();
+    for (final d in snap.docs) {
+      if (!(d.data()['readBy'] as List? ?? []).contains(me.id)) {
+        batch.update(d.reference, {
+          'readBy': FieldValue.arrayUnion([me.id]),
+        });
+      }
+    }
+    await batch.commit();
   }
 
   @override
@@ -446,6 +508,8 @@ class FirebaseBackend implements CaveBackend {
       'status': 'ringing',
       'offerSdp': offerSdp,
       'answerSdp': null,
+      'participants': [me.id, calleeId],
+      'endedAt': 0,
       'createdAt': nowMs(),
     });
     await _notify(calleeId, 'call', video ? 'مكالمة فيديو' : 'مكالمة صوتية');
@@ -493,4 +557,116 @@ class FirebaseBackend implements CaveBackend {
       .collection(side)
       .snapshots()
       .map((s) => [for (final d in s.docs) d.data()]);
+
+  // ---- v3: حسابات/خصوصية/تفاعلات/مجموعات/سجل ----
+  @override
+  Future<void> signOutAllDevices() async {
+    // Firebase لا يبطل كل الجلسات من العميل؛ نرفع sessionEpoch ونخرج هنا،
+    // والأجهزة الأخرى تتحقق منه عند الفتح عبر authState (انظر README).
+    await _users.doc(_requireMe.id).update({
+      'sessionEpoch': FieldValue.increment(1),
+      'fcmToken': null,
+    });
+    await signOut();
+  }
+
+  @override
+  Future<void> resetPassword(String email) =>
+      _auth.sendPasswordResetEmail(email: email.trim());
+  @override
+  Future<void> resendEmailVerification() async {
+    final u = _auth.currentUser;
+    if (u != null && !u.emailVerified) await u.sendEmailVerification();
+  }
+
+  @override
+  Future<void> setHidePresence(bool hide) =>
+      _users.doc(_requireMe.id).update({'hidePresence': hide});
+  Future<void> _toggleList(String field, String id, List<String> cur) =>
+      _users.doc(_requireMe.id).update({
+        field: cur.contains(id)
+            ? FieldValue.arrayRemove([id])
+            : FieldValue.arrayUnion([id]),
+      });
+  @override
+  Future<void> toggleBlock(String userId) =>
+      _toggleList('blockedIds', userId, _requireMe.blockedIds);
+  @override
+  Future<void> toggleMuteUser(String userId) =>
+      _toggleList('mutedIds', userId, _requireMe.mutedIds);
+  @override
+  Future<void> saveFcmToken(String token) =>
+      _users.doc(_requireMe.id).update({'fcmToken': token});
+  @override
+  Future<void> toggleSavePost(Post post) => _posts.doc(post.id).update({
+    'savedBy': post.savedBy.contains(_requireMe.id)
+        ? FieldValue.arrayRemove([_requireMe.id])
+        : FieldValue.arrayUnion([_requireMe.id]),
+  });
+  @override
+  Future<void> viewStory(Story story) async {
+    if (story.authorId == _requireMe.id) return;
+    await _db.collection('stories').doc(story.id).update({
+      'viewers': FieldValue.arrayUnion([_requireMe.id]),
+    });
+  }
+
+  @override
+  Future<String> createGroup(String title, List<String> memberIds) async {
+    final me = _requireMe;
+    final members = <String>{me.id, ...memberIds}.toList();
+    final ref = await _db
+        .collection('conversations')
+        .add(
+          Conversation(
+            id: '',
+            members: members,
+            title: title.trim(),
+            isGroup: true,
+            adminIds: [me.id],
+            lastAt: nowMs(),
+            unread: {for (final m in members) m: 0},
+          ).toMap(),
+        );
+    return ref.id;
+  }
+
+  @override
+  Future<void> setTyping(String conversationId, bool typing) => _db
+      .collection('conversations')
+      .doc(conversationId)
+      .update({'typing.${_requireMe.id}': typing ? nowMs() : 0});
+  CollectionReference<Map<String, dynamic>> _msgs(String c) =>
+      _db.collection('conversations').doc(c).collection('messages');
+  @override
+  Future<void> reactMessage(String c, Message m, String emoji) =>
+      _msgs(c).doc(m.id).update({'reactions.${_requireMe.id}': emoji});
+  @override
+  Future<void> editMessage(String c, Message m, String text) async {
+    if (m.senderId != _requireMe.id) throw 'تعدّل رسائلك فقط';
+    await _msgs(c).doc(m.id).update({'text': text.trim(), 'editedAt': nowMs()});
+  }
+
+  @override
+  Future<void> deleteMessage(String c, Message m) async {
+    if (m.senderId != _requireMe.id && !_requireMe.isAdmin)
+      throw 'تحذف رسائلك فقط';
+    await _msgs(c).doc(m.id).update({
+      'deleted': true,
+      'text': '',
+      'imageB64': null,
+      'mediaB64': null,
+    });
+  }
+
+  @override
+  Stream<List<CallDoc>> callHistory() => _db
+      .collection('calls')
+      .where('participants', arrayContains: _requireMe.id)
+      .snapshots()
+      .map(
+        (s) =>
+            [for (final d in s.docs) CallDoc.fromMap(d.id, d.data())]
+              ..sort((a, b) => b.createdAt.compareTo(a.createdAt)),
+      );
 }

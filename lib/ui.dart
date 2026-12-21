@@ -185,7 +185,7 @@ class _AnimatedCaveBackgroundState extends State<AnimatedCaveBackground>
 
   @override
   Widget build(BuildContext context) {
-    final reduce = MediaQuery.of(context).disableAnimations;
+    final reduce = MediaQuery.of(context).disableAnimations || caveReduceMotion.value;
     return Stack(
       fit: StackFit.expand,
       children: [

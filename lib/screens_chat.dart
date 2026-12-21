@@ -1,4 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:audioplayers/audioplayers.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:record/record.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
@@ -7,6 +15,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'backend.dart';
 import 'call_service.dart';
 import 'models.dart';
+import 'screens_extra.dart';
 import 'theme.dart';
 import 'ui.dart';
 
@@ -29,7 +38,31 @@ class MessagesScreen extends StatelessWidget {
       );
     }
     return Scaffold(
-      appBar: AppBar(title: const Text('الرسائل')),
+      appBar: AppBar(
+        title: const Text('الرسائل'),
+        actions: [
+          IconButton(
+            icon: const Icon(LucideIcons.users),
+            tooltip: 'الأصدقاء',
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => FriendsScreen(backend: backend, me: me),
+              ),
+            ),
+          ),
+          IconButton(
+            icon: const Icon(LucideIcons.userPlus),
+            tooltip: 'مجموعة جديدة',
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => CreateGroupScreen(backend: backend, me: me),
+              ),
+            ),
+          ),
+        ],
+      ),
       body: StreamBuilder<List<Conversation>>(
         stream: backend.conversations(),
         builder: (context, convSnap) {
@@ -53,6 +86,9 @@ class MessagesScreen extends StatelessWidget {
                 itemBuilder: (context, i) {
                   final conv = convs[i];
                   final other = users[conv.otherId(me.id)];
+                  final displayName = conv.isGroup
+                      ? conv.title
+                      : (other?.name ?? 'صديق الكهف');
                   final unread = conv.unread[me.id] ?? 0;
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 10),
@@ -63,12 +99,14 @@ class MessagesScreen extends StatelessWidget {
                           vertical: 6,
                         ),
                         leading: CaveAvatar(
-                          name: other?.name ?? 'صديق',
-                          avatarB64: other?.avatarB64,
-                          online: other?.isOnline ?? false,
+                          name: displayName,
+                          avatarB64: conv.isGroup
+                              ? conv.avatarB64
+                              : other?.avatarB64,
+                          online: !conv.isGroup && (other?.isOnline ?? false),
                         ),
                         title: Text(
-                          other?.name ?? 'صديق الكهف',
+                          displayName,
                           style: const TextStyle(fontWeight: FontWeight.w800),
                         ),
                         subtitle: Text(
@@ -118,7 +156,7 @@ class MessagesScreen extends StatelessWidget {
                               ),
                           ],
                         ),
-                        onTap: other == null
+                        onTap: (!conv.isGroup && other == null)
                             ? null
                             : () => Navigator.push(
                                 context,
@@ -126,8 +164,15 @@ class MessagesScreen extends StatelessWidget {
                                   builder: (_) => ChatScreen(
                                     backend: backend,
                                     me: me,
-                                    other: other,
+                                    other: conv.isGroup
+                                        ? CaveUser(
+                                            id: conv.id,
+                                            name: conv.title,
+                                            email: '',
+                                          )
+                                        : other!,
                                     conversationId: conv.id,
+                                    isGroup: conv.isGroup,
                                   ),
                                 ),
                               ),
@@ -151,11 +196,13 @@ class ChatScreen extends StatefulWidget {
     required this.me,
     required this.other,
     required this.conversationId,
+    this.isGroup = false,
   });
   final CaveBackend backend;
   final CaveUser me;
   final CaveUser other;
   final String conversationId;
+  final bool isGroup;
   @override
   State<ChatScreen> createState() => _ChatScreenState();
 }
@@ -164,6 +211,11 @@ class _ChatScreenState extends State<ChatScreen> {
   final _controller = TextEditingController();
   final _scroll = ScrollController();
   bool _busy = false;
+  Message? _replyTo;
+  Timer? _typingTimer;
+  final _recorder = AudioRecorder();
+  bool _recording = false;
+  DateTime? _recordStart;
 
   @override
   void initState() {
@@ -175,24 +227,130 @@ class _ChatScreenState extends State<ChatScreen> {
   void dispose() {
     _controller.dispose();
     _scroll.dispose();
+    _typingTimer?.cancel();
+    _recorder.dispose();
     super.dispose();
   }
 
-  Future<void> _send({String? imageB64}) async {
-    final text = _controller.text.trim();
-    if ((text.isEmpty && imageB64 == null) || _busy) return;
+  Future<void> _send({
+    String? imageB64,
+    String kind = 'text',
+    String? mediaB64,
+    String? textOverride,
+    String fileName = '',
+    int durationMs = 0,
+    double? lat,
+    double? lng,
+  }) async {
+    final text = textOverride ?? _controller.text.trim();
+    if ((text.isEmpty && imageB64 == null && mediaB64 == null && lat == null) ||
+        _busy)
+      return;
+    if (widget.me.blockedIds.contains(widget.other.id)) {
+      showCaveError(context, 'حظرت هذا المستخدم؛ ألغِ الحظر للإرسال');
+      return;
+    }
     setState(() => _busy = true);
     try {
       await widget.backend.sendMessage(
         widget.conversationId,
         text,
         imageB64: imageB64,
+        kind: kind,
+        mediaB64: mediaB64,
+        fileName: fileName,
+        durationMs: durationMs,
+        lat: lat,
+        lng: lng,
+        replyTo: _replyTo,
       );
       _controller.clear();
+      _replyTo = null;
     } catch (e) {
       if (mounted) showCaveError(context, e);
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _messageMenu(Message m, bool mine) async {
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      builder: (_) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                for (final e in ['❤️', '😂', '👍', '😮', '😢'])
+                  IconButton(
+                    icon: Text(e, style: const TextStyle(fontSize: 24)),
+                    onPressed: () => Navigator.pop(context, 'react:$e'),
+                  ),
+              ],
+            ),
+            ListTile(
+              leading: const Icon(LucideIcons.reply),
+              title: const Text('رد'),
+              onTap: () => Navigator.pop(context, 'reply'),
+            ),
+            if (mine && m.kind == 'text' && !m.deleted)
+              ListTile(
+                leading: const Icon(LucideIcons.pencil),
+                title: const Text('تعديل'),
+                onTap: () => Navigator.pop(context, 'edit'),
+              ),
+            if (mine && !m.deleted)
+              ListTile(
+                leading: const Icon(
+                  LucideIcons.trash2,
+                  color: CaveColors.danger,
+                ),
+                title: const Text('حذف للجميع'),
+                onTap: () => Navigator.pop(context, 'delete'),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (action == null || !mounted) return;
+    try {
+      if (action.startsWith('react:')) {
+        await widget.backend.reactMessage(
+          widget.conversationId,
+          m,
+          action.substring(6),
+        );
+      } else if (action == 'reply') {
+        setState(() => _replyTo = m);
+      } else if (action == 'delete') {
+        await widget.backend.deleteMessage(widget.conversationId, m);
+      } else if (action == 'edit') {
+        final c = TextEditingController(text: m.text);
+        final ok = await showDialog<bool>(
+          context: context,
+          builder: (_) => AlertDialog(
+            title: const Text('تعديل الرسالة'),
+            content: TextField(controller: c, autofocus: true),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('إلغاء'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('حفظ'),
+              ),
+            ],
+          ),
+        );
+        if (ok == true) {
+          await widget.backend.editMessage(widget.conversationId, m, c.text);
+        }
+      }
+    } catch (e) {
+      if (mounted) showCaveError(context, e);
     }
   }
 
@@ -289,63 +447,140 @@ class _ChatScreenState extends State<ChatScreen> {
                     final m = messages[i];
                     final mine = m.senderId == widget.me.id;
                     final bytes = b64Bytes(m.imageB64);
-                    return Align(
-                      alignment: mine
-                          ? AlignmentDirectional.centerStart
-                          : AlignmentDirectional.centerEnd,
-                      child: Container(
-                        margin: const EdgeInsets.only(bottom: 9),
-                        padding: const EdgeInsets.all(12),
-                        constraints: BoxConstraints(
-                          maxWidth: MediaQuery.of(context).size.width * 0.74,
-                        ),
-                        decoration: BoxDecoration(
-                          color: mine ? CaveColors.primary : CaveColors.surface,
-                          borderRadius: BorderRadius.only(
-                            topLeft: const Radius.circular(18),
-                            topRight: const Radius.circular(18),
-                            bottomLeft: Radius.circular(mine ? 4 : 18),
-                            bottomRight: Radius.circular(mine ? 18 : 4),
+                    return GestureDetector(
+                      onLongPress: () => _messageMenu(m, mine),
+                      child: Align(
+                        alignment: mine
+                            ? AlignmentDirectional.centerStart
+                            : AlignmentDirectional.centerEnd,
+                        child: Container(
+                          margin: const EdgeInsets.only(bottom: 9),
+                          padding: const EdgeInsets.all(12),
+                          constraints: BoxConstraints(
+                            maxWidth: MediaQuery.of(context).size.width * 0.74,
                           ),
-                          border: mine
-                              ? null
-                              : Border.all(color: CaveColors.line),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            if (bytes != null)
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(12),
-                                child: Image.memory(
-                                  bytes,
-                                  width: 220,
-                                  fit: BoxFit.cover,
-                                ),
-                              ),
-                            if (m.text.isNotEmpty)
-                              Padding(
-                                padding: EdgeInsets.only(
-                                  top: bytes == null ? 0 : 8,
-                                ),
-                                child: Text(
-                                  m.text,
-                                  style: TextStyle(
-                                    color: mine ? Colors.white : CaveColors.ink,
-                                    fontSize: 15.5,
-                                    height: 1.45,
+                          decoration: BoxDecoration(
+                            color: mine
+                                ? CaveColors.primary
+                                : CaveColors.surface,
+                            borderRadius: BorderRadius.only(
+                              topLeft: const Radius.circular(18),
+                              topRight: const Radius.circular(18),
+                              bottomLeft: Radius.circular(mine ? 4 : 18),
+                              bottomRight: Radius.circular(mine ? 18 : 4),
+                            ),
+                            border: mine
+                                ? null
+                                : Border.all(color: CaveColors.line),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (bytes != null)
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(12),
+                                  child: Image.memory(
+                                    bytes,
+                                    width: 220,
+                                    fit: BoxFit.cover,
                                   ),
                                 ),
+                              if (m.displayText.isNotEmpty)
+                                Padding(
+                                  padding: EdgeInsets.only(
+                                    top: bytes == null ? 0 : 8,
+                                  ),
+                                  child: Text(
+                                    m.displayText,
+                                    style: TextStyle(
+                                      color: mine
+                                          ? Colors.white
+                                          : CaveColors.ink,
+                                      fontSize: 15.5,
+                                      height: 1.45,
+                                    ),
+                                  ),
+                                ),
+                              if (widget.isGroup &&
+                                  !mine &&
+                                  m.senderName.isNotEmpty)
+                                Text(
+                                  m.senderName,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 12,
+                                    color: CaveColors.primary,
+                                  ),
+                                ),
+                              if (m.replyText.isNotEmpty)
+                                Container(
+                                  margin: const EdgeInsets.only(bottom: 6),
+                                  padding: const EdgeInsets.all(8),
+                                  decoration: BoxDecoration(
+                                    color: Colors.black.withValues(alpha: .08),
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: Text(
+                                    m.replyText,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(fontSize: 12.5),
+                                  ),
+                                ),
+                              if (m.kind == 'voice')
+                                TextButton.icon(
+                                  onPressed: () async {
+                                    final b = b64Bytes(m.mediaB64);
+                                    if (b != null) {
+                                      await AudioPlayer().play(BytesSource(b));
+                                    }
+                                  },
+                                  icon: const Icon(LucideIcons.play),
+                                  label: Text(
+                                    'صوتية ${(m.durationMs / 1000).round()} ث',
+                                  ),
+                                ),
+                              if (m.kind == 'file' || m.kind == 'video')
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      m.kind == 'video'
+                                          ? LucideIcons.video
+                                          : LucideIcons.file,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Flexible(
+                                      child: Text(
+                                        m.fileName.isEmpty
+                                            ? m.kind
+                                            : m.fileName,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              if (m.kind == 'location' && m.lat != null)
+                                Text(
+                                  '📍 ${m.lat!.toStringAsFixed(5)}, ${m.lng!.toStringAsFixed(5)}',
+                                ),
+                              if (m.reactions.isNotEmpty)
+                                Text(
+                                  m.reactions.values.toSet().join(' '),
+                                  style: const TextStyle(fontSize: 15),
+                                ),
+                              const SizedBox(height: 4),
+                              Text(
+                                '${timeAgo(m.createdAt)}${m.editedAt > 0 ? ' • عُدّلت' : ''}'
+                                '${mine ? (m.readBy.length > 1 ? ' • قُرئت ✓✓' : ' • أُرسلت ✓') : ''}',
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  color: mine
+                                      ? Colors.white70
+                                      : CaveColors.muted,
+                                ),
                               ),
-                            const SizedBox(height: 4),
-                            Text(
-                              timeAgo(m.createdAt),
-                              style: TextStyle(
-                                fontSize: 10.5,
-                                color: mine ? Colors.white70 : CaveColors.muted,
-                              ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     );
@@ -354,20 +589,130 @@ class _ChatScreenState extends State<ChatScreen> {
               },
             ),
           ),
+          StreamBuilder<List<Conversation>>(
+            stream: widget.backend.conversations(),
+            builder: (context, snap) {
+              final conv = (snap.data ?? [])
+                  .where((c) => c.id == widget.conversationId)
+                  .firstOrNull;
+              final typing =
+                  conv?.typing.entries.any(
+                    (e) =>
+                        e.key != widget.me.id &&
+                        DateTime.now().millisecondsSinceEpoch - e.value < 5000,
+                  ) ??
+                  false;
+              return typing
+                  ? const Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 2,
+                      ),
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Text(
+                          'يكتب الآن…',
+                          style: TextStyle(
+                            color: CaveColors.muted,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                      ),
+                    )
+                  : const SizedBox.shrink();
+            },
+          ),
           SafeArea(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
               child: Row(
                 children: [
-                  IconButton(
+                  PopupMenuButton<String>(
                     icon: const Icon(
-                      LucideIcons.image,
+                      LucideIcons.paperclip,
                       color: CaveColors.primary,
                     ),
+                    tooltip: 'إرفاق',
+                    onSelected: (v) async {
+                      try {
+                        if (v == 'image') {
+                          final b64 = await pickImageB64();
+                          if (b64 != null)
+                            await _send(imageB64: b64, kind: 'image');
+                        } else if (v == 'file' || v == 'video') {
+                          final r = await FilePicker.pickFiles(
+                            type: v == 'video' ? FileType.video : FileType.any,
+                          );
+                          final f = r.firstOrNull;
+                          if (f?.path != null) {
+                            final bytes = await File(f!.path!).readAsBytes();
+                            await _send(
+                              textOverride: '',
+                              kind: v,
+                              mediaB64: base64Encode(bytes),
+                              fileName: f.name,
+                            );
+                          }
+                        } else if (v == 'location') {
+                          var perm = await Geolocator.checkPermission();
+                          if (perm == LocationPermission.denied) {
+                            perm = await Geolocator.requestPermission();
+                          }
+                          final pos = await Geolocator.getCurrentPosition();
+                          await _send(
+                            textOverride: 'موقعي',
+                            kind: 'location',
+                            lat: pos.latitude,
+                            lng: pos.longitude,
+                          );
+                        }
+                      } catch (e) {
+                        if (context.mounted) showCaveError(context, e);
+                      }
+                    },
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(value: 'image', child: Text('صورة')),
+                      PopupMenuItem(value: 'video', child: Text('فيديو قصير')),
+                      PopupMenuItem(value: 'file', child: Text('ملف')),
+                      PopupMenuItem(value: 'location', child: Text('الموقع')),
+                    ],
+                  ),
+                  IconButton(
+                    icon: Icon(
+                      _recording ? LucideIcons.square : LucideIcons.mic,
+                      color: _recording
+                          ? CaveColors.danger
+                          : CaveColors.primary,
+                    ),
+                    tooltip: 'رسالة صوتية',
                     onPressed: () async {
                       try {
-                        final b64 = await pickImageB64();
-                        if (b64 != null) await _send(imageB64: b64);
+                        if (!_recording) {
+                          if (!await _recorder.hasPermission()) {
+                            throw 'اسمح بالميكروفون أولًا';
+                          }
+                          final dir = await getTemporaryDirectory();
+                          await _recorder.start(
+                            const RecordConfig(encoder: AudioEncoder.aacLc),
+                            path: '${dir.path}/voice.m4a',
+                          );
+                          _recordStart = DateTime.now();
+                          setState(() => _recording = true);
+                        } else {
+                          final path = await _recorder.stop();
+                          setState(() => _recording = false);
+                          if (path != null) {
+                            final bytes = await File(path).readAsBytes();
+                            await _send(
+                              textOverride: '',
+                              kind: 'voice',
+                              mediaB64: base64Encode(bytes),
+                              durationMs: DateTime.now()
+                                  .difference(_recordStart ?? DateTime.now())
+                                  .inMilliseconds,
+                            );
+                          }
+                        }
                       } catch (e) {
                         if (context.mounted) showCaveError(context, e);
                       }
@@ -376,9 +721,25 @@ class _ChatScreenState extends State<ChatScreen> {
                   Expanded(
                     child: TextField(
                       controller: _controller,
-                      decoration: const InputDecoration(
-                        hintText: 'اكتب رسالة…',
+                      decoration: InputDecoration(
+                        hintText: _replyTo == null
+                            ? 'اكتب رسالة…'
+                            : 'رد على: ${_replyTo!.displayText}',
                       ),
+                      onChanged: (v) {
+                        widget.backend.setTyping(
+                          widget.conversationId,
+                          v.isNotEmpty,
+                        );
+                        _typingTimer?.cancel();
+                        _typingTimer = Timer(
+                          const Duration(seconds: 3),
+                          () => widget.backend.setTyping(
+                            widget.conversationId,
+                            false,
+                          ),
+                        );
+                      },
                       onSubmitted: (_) => _send(),
                     ),
                   ),
@@ -535,6 +896,51 @@ class FriendProfileScreen extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           CallActionBar(backend: backend, other: friend),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () async {
+                    await backend.toggleMuteUser(friend.id);
+                    if (context.mounted)
+                      showCaveOk(
+                        context,
+                        me.mutedIds.contains(friend.id)
+                            ? 'أُلغي الكتم'
+                            : 'كُتمت إشعاراته',
+                      );
+                  },
+                  icon: const Icon(LucideIcons.bellOff),
+                  label: Text(
+                    me.mutedIds.contains(friend.id) ? 'إلغاء الكتم' : 'كتم',
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: CaveColors.danger,
+                  ),
+                  onPressed: () async {
+                    await backend.toggleBlock(friend.id);
+                    if (context.mounted)
+                      showCaveOk(
+                        context,
+                        me.blockedIds.contains(friend.id)
+                            ? 'أُلغي الحظر'
+                            : 'حُظر',
+                      );
+                  },
+                  icon: const Icon(LucideIcons.ban),
+                  label: Text(
+                    me.blockedIds.contains(friend.id) ? 'إلغاء الحظر' : 'حظر',
+                  ),
+                ),
+              ),
+            ],
+          ),
           const SizedBox(height: 10),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -919,6 +1325,7 @@ class _CallScreenState extends State<CallScreen> {
     if (id != null) {
       await widget.backend.updateCall(id, {
         'status': reject ? 'rejected' : 'ended',
+        'endedAt': DateTime.now().millisecondsSinceEpoch,
       });
     }
     if (mounted) Navigator.pop(context);
@@ -1059,7 +1466,29 @@ class _CallScreenState extends State<CallScreen> {
                                 label: 'قلب',
                                 onTap: () => _session.switchCamera(),
                               ),
+                              const SizedBox(width: 20),
+                              _CallButton(
+                                icon: LucideIcons.monitorUp,
+                                color: Colors.white24,
+                                label: 'شاشة',
+                                onTap: () async {
+                                  final ok = await _session.shareScreen();
+                                  if (!ok && context.mounted) {
+                                    showCaveError(
+                                      context,
+                                      'تعذّرت مشاركة الشاشة',
+                                    );
+                                  }
+                                },
+                              ),
                             ],
+                            const SizedBox(width: 20),
+                            _CallButton(
+                              icon: LucideIcons.volume2,
+                              color: Colors.white24,
+                              label: 'مكبر',
+                              onTap: () => _session.toggleSpeaker(),
+                            ),
                           ],
                         ),
                 ),

@@ -199,6 +199,31 @@ class CallSession {
     }
   }
 
+  bool _speaker = false;
+  Future<void> toggleSpeaker() async {
+    _speaker = !_speaker;
+    await Helper.setSpeakerphoneOn(_speaker);
+  }
+
+  /// مشاركة الشاشة: تستبدل مسار الفيديو بمسار الشاشة (أندرويد يطلب إذنًا).
+  Future<bool> shareScreen() async {
+    try {
+      final screen = await navigator.mediaDevices.getDisplayMedia({
+        'video': true,
+        'audio': false,
+      });
+      final track = screen.getVideoTracks().firstOrNull;
+      if (track == null || _pc == null) return false;
+      for (final sender in await _pc!.getSenders()) {
+        if (sender.track?.kind == 'video') await sender.replaceTrack(track);
+      }
+      localRenderer.srcObject = screen;
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<void> switchCamera() async {
     final tracks = localStream?.getVideoTracks() ?? [];
     if (tracks.isNotEmpty) await Helper.switchCamera(tracks.first);

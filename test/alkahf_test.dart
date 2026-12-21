@@ -27,12 +27,17 @@ void main() {
     test('القصة تنتهي بعد 24 ساعة', () {
       final now = DateTime.now().millisecondsSinceEpoch;
       final fresh = Story(
-          id: 's1', authorId: 'u1', authorName: 'منيب', createdAt: now);
+        id: 's1',
+        authorId: 'u1',
+        authorName: 'منيب',
+        createdAt: now,
+      );
       final old = Story(
-          id: 's2',
-          authorId: 'u1',
-          authorName: 'منيب',
-          createdAt: now - 25 * 3600 * 1000);
+        id: 's2',
+        authorId: 'u1',
+        authorName: 'منيب',
+        createdAt: now - 25 * 3600 * 1000,
+      );
       expect(fresh.isLive, isTrue);
       expect(old.isLive, isFalse);
     });
@@ -85,10 +90,7 @@ void main() {
       await backend.signUp('منيب', 'm@example.com', 'secret1');
       await backend.signOut();
       expect(await backend.authState().first, isNull);
-      expect(
-        () => backend.signIn('m@example.com', 'wrong'),
-        throwsA(anything),
-      );
+      expect(() => backend.signIn('m@example.com', 'wrong'), throwsA(anything));
       await backend.signIn('m@example.com', 'secret1');
       expect((await backend.authState().first)?.name, 'منيب');
     });

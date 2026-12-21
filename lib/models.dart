@@ -5,6 +5,10 @@ int _i(Object? v) => v is int ? v : (v is num ? v.toInt() : 0);
 String _s(Object? v) => v?.toString() ?? '';
 List<String> _ls(Object? v) =>
     v is List ? v.map((e) => e.toString()).toList() : <String>[];
+Map<String, String> _ms(Object? v) =>
+    v is Map ? v.map((k, e) => MapEntry(k.toString(), e.toString())) : const {};
+Map<String, int> _mi(Object? v) =>
+    v is Map ? v.map((k, e) => MapEntry(k.toString(), _i(e))) : const {};
 
 class CaveUser {
   const CaveUser({
@@ -17,13 +21,22 @@ class CaveUser {
     this.status = 'pending', // pending | approved | rejected
     this.lastSeen = 0,
     this.createdAt = 0,
+    this.hidePresence = false,
+    this.blockedIds = const [],
+    this.mutedIds = const [],
+    this.fcmToken,
+    this.sessionEpoch = 0,
   });
   final String id, name, email, bio, role, status;
   final String? avatarB64;
-  final int lastSeen, createdAt;
+  final int lastSeen, createdAt, sessionEpoch;
+  final bool hidePresence;
+  final List<String> blockedIds, mutedIds;
+  final String? fcmToken;
   bool get isAdmin => role == 'admin';
   bool get isApproved => status == 'approved';
   bool get isOnline =>
+      !hidePresence &&
       DateTime.now().millisecondsSinceEpoch - lastSeen < 2 * 60 * 1000;
 
   Map<String, dynamic> toMap() => {
@@ -35,6 +48,11 @@ class CaveUser {
     'status': status,
     'lastSeen': lastSeen,
     'createdAt': createdAt,
+    'hidePresence': hidePresence,
+    'blockedIds': blockedIds,
+    'mutedIds': mutedIds,
+    'fcmToken': fcmToken,
+    'sessionEpoch': sessionEpoch,
   };
   factory CaveUser.fromMap(String id, Map<String, dynamic> m) => CaveUser(
     id: id,
@@ -46,6 +64,11 @@ class CaveUser {
     status: _s(m['status']).isEmpty ? 'pending' : _s(m['status']),
     lastSeen: _i(m['lastSeen']),
     createdAt: _i(m['createdAt']),
+    hidePresence: m['hidePresence'] == true,
+    blockedIds: _ls(m['blockedIds']),
+    mutedIds: _ls(m['mutedIds']),
+    fcmToken: m['fcmToken'] as String?,
+    sessionEpoch: _i(m['sessionEpoch']),
   );
   CaveUser copyWith({
     String? name,
@@ -54,6 +77,9 @@ class CaveUser {
     String? status,
     String? role,
     int? lastSeen,
+    bool? hidePresence,
+    List<String>? blockedIds,
+    List<String>? mutedIds,
   }) => CaveUser(
     id: id,
     email: email,
@@ -64,6 +90,11 @@ class CaveUser {
     status: status ?? this.status,
     role: role ?? this.role,
     lastSeen: lastSeen ?? this.lastSeen,
+    hidePresence: hidePresence ?? this.hidePresence,
+    blockedIds: blockedIds ?? this.blockedIds,
+    mutedIds: mutedIds ?? this.mutedIds,
+    fcmToken: fcmToken,
+    sessionEpoch: sessionEpoch,
   );
 }
 
@@ -76,12 +107,15 @@ class Post {
     this.text = '',
     this.imageB64,
     this.likes = const [],
+    this.savedBy = const [],
+    this.mentions = const [],
+    this.videoB64,
     this.commentCount = 0,
     this.createdAt = 0,
   });
   final String id, authorId, authorName, text;
-  final String? authorAvatarB64, imageB64;
-  final List<String> likes;
+  final String? authorAvatarB64, imageB64, videoB64;
+  final List<String> likes, savedBy, mentions;
   final int commentCount, createdAt;
   Map<String, dynamic> toMap() => {
     'authorId': authorId,
@@ -90,6 +124,9 @@ class Post {
     'text': text,
     'imageB64': imageB64,
     'likes': likes,
+    'savedBy': savedBy,
+    'mentions': mentions,
+    'videoB64': videoB64,
     'commentCount': commentCount,
     'createdAt': createdAt,
   };
@@ -101,6 +138,9 @@ class Post {
     text: _s(m['text']),
     imageB64: m['imageB64'] as String?,
     likes: _ls(m['likes']),
+    savedBy: _ls(m['savedBy']),
+    mentions: _ls(m['mentions']),
+    videoB64: m['videoB64'] as String?,
     commentCount: _i(m['commentCount']),
     createdAt: _i(m['createdAt']),
   );
@@ -113,9 +153,11 @@ class CaveComment {
     required this.authorName,
     this.authorAvatarB64,
     this.text = '',
+    this.parentId,
     this.createdAt = 0,
   });
   final String id, authorId, authorName, text;
+  final String? parentId;
   final String? authorAvatarB64;
   final int createdAt;
   Map<String, dynamic> toMap() => {
@@ -123,6 +165,7 @@ class CaveComment {
     'authorName': authorName,
     'authorAvatarB64': authorAvatarB64,
     'text': text,
+    'parentId': parentId,
     'createdAt': createdAt,
   };
   factory CaveComment.fromMap(String id, Map<String, dynamic> m) => CaveComment(
@@ -131,6 +174,7 @@ class CaveComment {
     authorName: _s(m['authorName']),
     authorAvatarB64: m['authorAvatarB64'] as String?,
     text: _s(m['text']),
+    parentId: m['parentId'] as String?,
     createdAt: _i(m['createdAt']),
   );
 }
@@ -143,10 +187,12 @@ class Story {
     this.authorAvatarB64,
     this.imageB64,
     this.caption = '',
+    this.viewers = const [],
     this.createdAt = 0,
   });
   final String id, authorId, authorName, caption;
   final String? authorAvatarB64, imageB64;
+  final List<String> viewers;
   final int createdAt;
   bool get isLive =>
       DateTime.now().millisecondsSinceEpoch - createdAt < 24 * 3600 * 1000;
@@ -156,6 +202,7 @@ class Story {
     'authorAvatarB64': authorAvatarB64,
     'imageB64': imageB64,
     'caption': caption,
+    'viewers': viewers,
     'createdAt': createdAt,
   };
   factory Story.fromMap(String id, Map<String, dynamic> m) => Story(
@@ -165,6 +212,7 @@ class Story {
     authorAvatarB64: m['authorAvatarB64'] as String?,
     imageB64: m['imageB64'] as String?,
     caption: _s(m['caption']),
+    viewers: _ls(m['viewers']),
     createdAt: _i(m['createdAt']),
   );
 }
@@ -176,11 +224,19 @@ class Conversation {
     this.lastText = '',
     this.lastAt = 0,
     this.unread = const {},
+    this.title = '',
+    this.avatarB64,
+    this.isGroup = false,
+    this.adminIds = const [],
+    this.typing = const {},
+    this.mutedBy = const [],
   });
-  final String id, lastText;
-  final List<String> members;
+  final String id, lastText, title;
+  final String? avatarB64;
+  final bool isGroup;
+  final List<String> members, adminIds, mutedBy;
   final int lastAt;
-  final Map<String, int> unread;
+  final Map<String, int> unread, typing;
   String otherId(String me) =>
       members.firstWhere((m) => m != me, orElse: () => me);
   Map<String, dynamic> toMap() => {
@@ -188,6 +244,12 @@ class Conversation {
     'lastText': lastText,
     'lastAt': lastAt,
     'unread': unread,
+    'title': title,
+    'avatarB64': avatarB64,
+    'isGroup': isGroup,
+    'adminIds': adminIds,
+    'typing': typing,
+    'mutedBy': mutedBy,
   };
   factory Conversation.fromMap(String id, Map<String, dynamic> m) =>
       Conversation(
@@ -195,9 +257,13 @@ class Conversation {
         members: _ls(m['members']),
         lastText: _s(m['lastText']),
         lastAt: _i(m['lastAt']),
-        unread: (m['unread'] is Map)
-            ? (m['unread'] as Map).map((k, v) => MapEntry(k.toString(), _i(v)))
-            : const {},
+        unread: _mi(m['unread']),
+        title: _s(m['title']),
+        avatarB64: m['avatarB64'] as String?,
+        isGroup: m['isGroup'] == true,
+        adminIds: _ls(m['adminIds']),
+        typing: _mi(m['typing']),
+        mutedBy: _ls(m['mutedBy']),
       );
 }
 
@@ -205,24 +271,68 @@ class Message {
   const Message({
     required this.id,
     required this.senderId,
+    this.senderName = '',
     this.text = '',
     this.imageB64,
+    this.kind = 'text', // text|image|voice|video|file|location
+    this.mediaB64,
+    this.fileName = '',
+    this.durationMs = 0,
+    this.lat,
+    this.lng,
+    this.replyToId,
+    this.replyText = '',
+    this.reactions = const {},
+    this.readBy = const [],
+    this.editedAt = 0,
+    this.deleted = false,
     this.createdAt = 0,
   });
-  final String id, senderId, text;
-  final String? imageB64;
-  final int createdAt;
+  final String id, senderId, senderName, text, kind, fileName, replyText;
+  final String? imageB64, mediaB64, replyToId;
+  final int durationMs, editedAt, createdAt;
+  final double? lat, lng;
+  final Map<String, String> reactions;
+  final List<String> readBy;
+  final bool deleted;
+  String get displayText => deleted ? 'حُذفت الرسالة' : text;
   Map<String, dynamic> toMap() => {
     'senderId': senderId,
+    'senderName': senderName,
     'text': text,
     'imageB64': imageB64,
+    'kind': kind,
+    'mediaB64': mediaB64,
+    'fileName': fileName,
+    'durationMs': durationMs,
+    'lat': lat,
+    'lng': lng,
+    'replyToId': replyToId,
+    'replyText': replyText,
+    'reactions': reactions,
+    'readBy': readBy,
+    'editedAt': editedAt,
+    'deleted': deleted,
     'createdAt': createdAt,
   };
   factory Message.fromMap(String id, Map<String, dynamic> m) => Message(
     id: id,
     senderId: _s(m['senderId']),
+    senderName: _s(m['senderName']),
     text: _s(m['text']),
     imageB64: m['imageB64'] as String?,
+    kind: _s(m['kind']).isEmpty ? 'text' : _s(m['kind']),
+    mediaB64: m['mediaB64'] as String?,
+    fileName: _s(m['fileName']),
+    durationMs: _i(m['durationMs']),
+    lat: (m['lat'] as num?)?.toDouble(),
+    lng: (m['lng'] as num?)?.toDouble(),
+    replyToId: m['replyToId'] as String?,
+    replyText: _s(m['replyText']),
+    reactions: _ms(m['reactions']),
+    readBy: _ls(m['readBy']),
+    editedAt: _i(m['editedAt']),
+    deleted: m['deleted'] == true,
     createdAt: _i(m['createdAt']),
   );
 }
@@ -278,12 +388,16 @@ class CallDoc {
     this.status = 'ringing',
     this.offerSdp,
     this.answerSdp,
+    this.participants = const [],
+    this.endedAt = 0,
     this.createdAt = 0,
   });
   final String id, callerId, callerName, calleeId, status;
   final bool video;
   final String? offerSdp, answerSdp;
-  final int createdAt;
+  final List<String> participants;
+  final int endedAt, createdAt;
+  bool get isGroup => participants.length > 2;
   factory CallDoc.fromMap(String id, Map<String, dynamic> m) => CallDoc(
     id: id,
     callerId: _s(m['callerId']),
@@ -293,6 +407,8 @@ class CallDoc {
     status: _s(m['status']).isEmpty ? 'ringing' : _s(m['status']),
     offerSdp: m['offerSdp'] as String?,
     answerSdp: m['answerSdp'] as String?,
+    participants: _ls(m['participants']),
+    endedAt: _i(m['endedAt']),
     createdAt: _i(m['createdAt']),
   );
 }

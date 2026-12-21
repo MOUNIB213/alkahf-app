@@ -191,8 +191,13 @@ class LocalBackend implements CaveBackend {
   });
 
   @override
-  Future<void> createPost(String text, {String? imageB64}) async {
+  Future<void> createPost(
+    String text, {
+    String? imageB64,
+    String? videoB64,
+  }) async {
     guardImageSize(imageB64);
+    guardImageSize(videoB64);
     final me = _requireMe;
     _posts.add(
       Post(
@@ -202,6 +207,7 @@ class LocalBackend implements CaveBackend {
         authorAvatarB64: me.avatarB64,
         text: text.trim(),
         imageB64: imageB64,
+        videoB64: videoB64,
         createdAt: nowMs(),
       ),
     );
@@ -231,6 +237,9 @@ class LocalBackend implements CaveBackend {
       text: p.text,
       imageB64: p.imageB64,
       likes: likes,
+      savedBy: p.savedBy,
+      mentions: p.mentions,
+      videoB64: p.videoB64,
       commentCount: p.commentCount,
       createdAt: p.createdAt,
     );
@@ -242,7 +251,7 @@ class LocalBackend implements CaveBackend {
       _watch(() => [...?_comments[postId]]);
 
   @override
-  Future<void> addComment(Post post, String text) async {
+  Future<void> addComment(Post post, String text, {String? parentId}) async {
     final me = _requireMe;
     (_comments[post.id] ??= []).add(
       CaveComment(
@@ -265,6 +274,9 @@ class LocalBackend implements CaveBackend {
         text: p.text,
         imageB64: p.imageB64,
         likes: p.likes,
+        savedBy: p.savedBy,
+        mentions: p.mentions,
+        videoB64: p.videoB64,
         commentCount: _comments[post.id]!.length,
         createdAt: p.createdAt,
       );
@@ -311,6 +323,13 @@ class LocalBackend implements CaveBackend {
     String conversationId,
     String text, {
     String? imageB64,
+    String kind = 'text',
+    String? mediaB64,
+    String fileName = '',
+    int durationMs = 0,
+    double? lat,
+    double? lng,
+    Message? replyTo,
   }) async => throw 'الرسائل بين الأصدقاء تحتاج ربط Firebase';
   @override
   Future<void> markConversationRead(String conversationId) async {}
@@ -344,4 +363,76 @@ class LocalBackend implements CaveBackend {
     String callId,
     String side,
   ) => _watch(() => const []);
+
+  @override
+  Future<void> signOutAllDevices() => signOut();
+  @override
+  Future<void> resetPassword(String email) async =>
+      throw 'استعادة الحساب بالبريد تعمل بعد ربط Firebase';
+  @override
+  Future<void> resendEmailVerification() async {}
+  @override
+  Future<void> setHidePresence(bool hide) async {
+    _me = _requireMe.copyWith(hidePresence: hide);
+    await _save();
+  }
+
+  @override
+  Future<void> toggleBlock(String userId) async {
+    final cur = [..._requireMe.blockedIds];
+    cur.contains(userId) ? cur.remove(userId) : cur.add(userId);
+    _me = _requireMe.copyWith(blockedIds: cur);
+    await _save();
+  }
+
+  @override
+  Future<void> toggleMuteUser(String userId) async {
+    final cur = [..._requireMe.mutedIds];
+    cur.contains(userId) ? cur.remove(userId) : cur.add(userId);
+    _me = _requireMe.copyWith(mutedIds: cur);
+    await _save();
+  }
+
+  @override
+  Future<void> saveFcmToken(String token) async {}
+  @override
+  Future<void> toggleSavePost(Post post) async {
+    final me = _requireMe;
+    final i = _posts.indexWhere((p) => p.id == post.id);
+    if (i < 0) return;
+    final p = _posts[i];
+    final saved = [...p.savedBy];
+    saved.contains(me.id) ? saved.remove(me.id) : saved.add(me.id);
+    _posts[i] = Post(
+      id: p.id,
+      authorId: p.authorId,
+      authorName: p.authorName,
+      authorAvatarB64: p.authorAvatarB64,
+      text: p.text,
+      imageB64: p.imageB64,
+      videoB64: p.videoB64,
+      likes: p.likes,
+      savedBy: saved,
+      mentions: p.mentions,
+      commentCount: p.commentCount,
+      createdAt: p.createdAt,
+    );
+    await _save();
+  }
+
+  @override
+  Future<void> viewStory(Story story) async {}
+  @override
+  Future<String> createGroup(String title, List<String> memberIds) async =>
+      throw 'المجموعات تحتاج ربط Firebase';
+  @override
+  Future<void> setTyping(String conversationId, bool typing) async {}
+  @override
+  Future<void> reactMessage(String c, Message m, String emoji) async {}
+  @override
+  Future<void> editMessage(String c, Message m, String text) async {}
+  @override
+  Future<void> deleteMessage(String c, Message m) async {}
+  @override
+  Stream<List<CallDoc>> callHistory() => _watch(() => const []);
 }

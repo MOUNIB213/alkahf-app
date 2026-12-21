@@ -293,6 +293,26 @@ class _AuthScreenState extends State<AuthScreen> {
                                       _signUp ? 'إنشاء الحساب' : 'ادخل الكهف',
                                     ),
                             ),
+                            if (!_signUp)
+                              TextButton(
+                                onPressed: _busy
+                                    ? null
+                                    : () => _run(() async {
+                                        if (_email.text.trim().isEmpty) {
+                                          throw 'اكتب بريدك أولًا';
+                                        }
+                                        await widget.backend.resetPassword(
+                                          _email.text,
+                                        );
+                                        if (mounted) {
+                                          showCaveOk(
+                                            context,
+                                            'أُرسل رابط استعادة الحساب إلى بريدك',
+                                          );
+                                        }
+                                      }),
+                                child: const Text('نسيت كلمة المرور؟'),
+                              ),
                             if (!widget.backend.isLocal) ...[
                               const SizedBox(height: 10),
                               OutlinedButton.icon(
