@@ -1,3 +1,4 @@
+import 'package:alkahf/intro_animation.dart';
 import 'package:alkahf/local_backend.dart';
 import 'package:alkahf/models.dart';
 import 'package:alkahf/theme.dart';
@@ -112,5 +113,13 @@ void main() {
       ),
     );
     expect(find.text('الكهف'), findsOneWidget);
+  });
+  testWidgets('intro animation shows then reveals login', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(home: CaveIntro(child: Text('login'))),
+    );
+    expect(find.text('الكهف'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 4));
+    expect(find.text('login'), findsOneWidget);
   });
 }
