@@ -445,6 +445,7 @@ class PostCard extends StatelessWidget {
                 ),
                 if (canDelete)
                   IconButton(
+                    tooltip: 'حذف المنشور',
                     icon: const Icon(
                       LucideIcons.trash2,
                       size: 19,
@@ -462,6 +463,9 @@ class PostCard extends StatelessWidget {
                             ),
                             FilledButton(
                               onPressed: () => Navigator.pop(context, true),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: CaveColors.danger,
+                              ),
                               child: const Text('احذف'),
                             ),
                           ],
@@ -502,14 +506,6 @@ class PostCard extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 _ActionButton(
-                  icon: LucideIcons.bookmark,
-                  label: post.savedBy.contains(me.id) ? 'محفوظ' : 'حفظ',
-                  active: post.savedBy.contains(me.id),
-                  activeColor: CaveColors.accent,
-                  onTap: () => backend.toggleSavePost(post),
-                ),
-                const SizedBox(width: 8),
-                _ActionButton(
                   icon: LucideIcons.messageCircle,
                   label: '${post.commentCount}',
                   onTap: () => Navigator.push(
@@ -519,6 +515,14 @@ class PostCard extends StatelessWidget {
                           CommentsScreen(backend: backend, me: me, post: post),
                     ),
                   ),
+                ),
+                const Spacer(),
+                _ActionButton(
+                  icon: LucideIcons.bookmark,
+                  label: post.savedBy.contains(me.id) ? 'محفوظ' : 'حفظ',
+                  active: post.savedBy.contains(me.id),
+                  activeColor: CaveColors.accent,
+                  onTap: () => backend.toggleSavePost(post),
                 ),
               ],
             ),
@@ -558,7 +562,9 @@ class _ActionButton extends StatelessWidget {
               child: Icon(
                 icon,
                 size: 21,
-                color: active ? activeColor : CaveColors.muted,
+                color: active
+                    ? activeColor
+                    : Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
             const SizedBox(width: 6),
@@ -566,7 +572,9 @@ class _ActionButton extends StatelessWidget {
               label,
               style: TextStyle(
                 fontWeight: FontWeight.w700,
-                color: active ? activeColor : CaveColors.muted,
+                color: active
+                    ? activeColor
+                    : Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
           ],

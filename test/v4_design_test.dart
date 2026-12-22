@@ -43,6 +43,8 @@ void main() {
     );
     expect(find.text('جارٍ التحميل…'), findsOneWidget);
     expect(find.text('فارغ'), findsOneWidget);
+    await tester.ensureVisible(find.text('إعادة المحاولة'));
+    await tester.pump();
     await tester.tap(find.text('إعادة المحاولة'));
     expect(retried, isTrue);
   });

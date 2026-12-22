@@ -77,7 +77,10 @@ class CaveAvatar extends StatelessWidget {
               decoration: BoxDecoration(
                 color: CaveColors.confirm,
                 shape: BoxShape.circle,
-                border: Border.all(color: CaveColors.surface, width: 2),
+                border: Border.all(
+                  color: Theme.of(context).colorScheme.surface,
+                  width: 2,
+                ),
               ),
             ),
           ),
@@ -148,11 +151,15 @@ class EmptyState extends StatelessWidget {
           children: [
             Container(
               padding: const EdgeInsets.all(18),
-              decoration: const BoxDecoration(
-                color: CaveColors.blueSoft,
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.primaryContainer,
                 shape: BoxShape.circle,
               ),
-              child: Icon(icon, size: 34, color: CaveColors.primary),
+              child: Icon(
+                icon,
+                size: 34,
+                color: Theme.of(context).colorScheme.onPrimaryContainer,
+              ),
             ),
             const SizedBox(height: 14),
             Text(
@@ -165,7 +172,9 @@ class EmptyState extends StatelessWidget {
               Text(
                 subtitle!,
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: CaveColors.muted),
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ),
             ],
           ],
@@ -371,19 +380,33 @@ class CaveLoading extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
       ),
     );
-    return Center(
+    // هيكل بشكل منشور: صورة رمزية، اسم، ثم سطور النص.
+    return Padding(
+      padding: const EdgeInsets.all(16),
       child: Column(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          bar(180, 16),
+          Row(
+            children: [
+              CircleAvatar(radius: 22, backgroundColor: c),
+              const SizedBox(width: 10),
+              bar(120, 14),
+            ],
+          ),
+          const SizedBox(height: 16),
+          bar(double.infinity, 14),
+          const SizedBox(height: 10),
+          bar(200, 14),
+          const SizedBox(height: 16),
+          bar(double.infinity, 140),
           const SizedBox(height: 12),
-          bar(240, 16),
-          const SizedBox(height: 12),
-          bar(140, 16),
-          const SizedBox(height: 22),
-          const CircularProgressIndicator(),
-          const SizedBox(height: 12),
-          Text(label, style: TextStyle(color: Theme.of(context).hintColor)),
+          Center(
+            child: Text(
+              label,
+              style: TextStyle(color: Theme.of(context).hintColor),
+            ),
+          ),
         ],
       ),
     );
@@ -406,7 +429,7 @@ class CaveErrorState extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(18),
               decoration: const BoxDecoration(
-                color: Color(0xFFFDECEA),
+                color: Color(0x1FD92D20),
                 shape: BoxShape.circle,
               ),
               child: const Icon(
@@ -456,15 +479,6 @@ class CaveSectionHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Container(
-          width: 4,
-          height: 20,
-          decoration: BoxDecoration(
-            color: CaveColors.mint,
-            borderRadius: BorderRadius.circular(4),
-          ),
-        ),
-        const SizedBox(width: 8),
         Expanded(
           child: Text(
             title,

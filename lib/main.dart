@@ -148,125 +148,31 @@ class _CaveShellState extends State<CaveShell> {
       MessagesScreen(backend: widget.backend, me: widget.me),
       ProfileScreen(backend: widget.backend, me: widget.me),
     ];
-    final dark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
-      body: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 260),
-        switchInCurve: Curves.easeOutCubic,
-        child: IndexedStack(
-          key: ValueKey(_index),
-          index: _index,
-          children: pages,
-        ),
-      ),
-      bottomNavigationBar: Container(
-        decoration: BoxDecoration(
-          color: dark ? const Color(0xFF0D2145) : Colors.white,
-          border: Border(
-            top: BorderSide(
-              color: dark ? const Color(0xFF1E3A68) : CaveColors.line,
-            ),
+      // IndexedStack وحده يحفظ موضع التمرير وحالة كل تبويب.
+      body: IndexedStack(index: _index, children: pages),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _index,
+        onDestinationSelected: (i) => setState(() => _index = i),
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(LucideIcons.house),
+            label: 'الرئيسية',
           ),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x140A1F44),
-              blurRadius: 18,
-              offset: Offset(0, -4),
-            ),
-          ],
-        ),
-        child: SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
-              children: [
-                _NavItem(
-                  icon: LucideIcons.house,
-                  label: 'الرئيسية',
-                  selected: _index == 0,
-                  onTap: () => setState(() => _index = 0),
-                ),
-                _NavItem(
-                  icon: LucideIcons.compass,
-                  label: 'استكشف',
-                  selected: _index == 1,
-                  onTap: () => setState(() => _index = 1),
-                ),
-                _NavItem(
-                  icon: LucideIcons.circlePlay,
-                  label: 'القصص',
-                  selected: _index == 2,
-                  onTap: () => setState(() => _index = 2),
-                ),
-                _NavItem(
-                  icon: LucideIcons.messagesSquare,
-                  label: 'الرسائل',
-                  selected: _index == 3,
-                  onTap: () => setState(() => _index = 3),
-                ),
-                _NavItem(
-                  icon: LucideIcons.user,
-                  label: 'حسابي',
-                  selected: _index == 4,
-                  onTap: () => setState(() => _index = 4),
-                ),
-              ],
-            ),
+          NavigationDestination(
+            icon: Icon(LucideIcons.compass),
+            label: 'استكشف',
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _NavItem extends StatelessWidget {
-  const _NavItem({
-    required this.icon,
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-  final IconData icon;
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = selected ? Colors.white : CaveColors.muted;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(20),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOutCubic,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-        decoration: BoxDecoration(
-          color: selected ? CaveColors.navy : Colors.transparent,
-          borderRadius: BorderRadius.circular(20),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            AnimatedScale(
-              scale: selected ? 1.12 : 1,
-              duration: const Duration(milliseconds: 180),
-              curve: Curves.easeOutBack,
-              child: Icon(icon, color: color, size: 24),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              label,
-              style: TextStyle(
-                color: color,
-                fontSize: 11.5,
-                fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
-              ),
-            ),
-          ],
-        ),
+          NavigationDestination(
+            icon: Icon(LucideIcons.circlePlay),
+            label: 'القصص',
+          ),
+          NavigationDestination(
+            icon: Icon(LucideIcons.messagesSquare),
+            label: 'الرسائل',
+          ),
+          NavigationDestination(icon: Icon(LucideIcons.user), label: 'حسابي'),
+        ],
       ),
     );
   }

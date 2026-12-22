@@ -70,11 +70,47 @@ ThemeData caveTheme({bool dark = false}) {
     borderSide: BorderSide(color: c, width: w),
   );
   return base.copyWith(
+    navigationBarTheme: NavigationBarThemeData(
+      height: 68,
+      elevation: 0,
+      backgroundColor: surface,
+      surfaceTintColor: Colors.transparent,
+      indicatorColor: dark ? const Color(0xFF1F4680) : CaveColors.blueSoft,
+      iconTheme: WidgetStateProperty.resolveWith(
+        (s) => IconThemeData(
+          size: 23,
+          color: s.contains(WidgetState.selected) ? ink : muted,
+        ),
+      ),
+      labelTextStyle: WidgetStateProperty.resolveWith(
+        (s) => TextStyle(
+          fontFamily: 'Tajawal',
+          fontSize: 12,
+          fontWeight: s.contains(WidgetState.selected)
+              ? FontWeight.w800
+              : FontWeight.w500,
+          color: s.contains(WidgetState.selected) ? ink : muted,
+        ),
+      ),
+    ),
+    tabBarTheme: TabBarThemeData(
+      labelColor: ink,
+      unselectedLabelColor: muted,
+      indicatorColor: CaveColors.mint,
+      indicatorSize: TabBarIndicatorSize.label,
+      dividerColor: line,
+    ),
+    floatingActionButtonTheme: const FloatingActionButtonThemeData(
+      backgroundColor: CaveColors.mint,
+      foregroundColor: CaveColors.navy,
+      elevation: 2,
+    ),
     textTheme: text.copyWith(
       headlineSmall: text.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
       titleLarge: text.titleLarge?.copyWith(fontWeight: FontWeight.w800),
       titleMedium: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-      bodyMedium: text.bodyMedium?.copyWith(height: 1.45),
+      bodyMedium: text.bodyMedium?.copyWith(height: 1.55),
+      bodyLarge: text.bodyLarge?.copyWith(height: 1.6),
     ),
     appBarTheme: AppBarTheme(
       backgroundColor: bg,
