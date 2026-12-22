@@ -28,6 +28,7 @@ ThemeData caveTheme({bool dark = false}) {
   final bg = dark ? const Color(0xFF0B1D24) : CaveColors.bg;
   final surface = dark ? const Color(0xFF12303A) : CaveColors.surface;
   final ink = dark ? const Color(0xFFF3E9D2) : CaveColors.ink;
+  final muted = dark ? const Color(0xFFB8C9CC) : CaveColors.muted;
   final base = ThemeData(
     useMaterial3: true,
     fontFamily: 'Tajawal',
@@ -64,7 +65,9 @@ ThemeData caveTheme({bool dark = false}) {
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: surface,
+      fillColor: dark ? const Color(0xFF173F4A) : Colors.white,
+      labelStyle: TextStyle(color: ink, fontWeight: FontWeight.w600),
+      hintStyle: TextStyle(color: muted),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
         borderSide: const BorderSide(color: CaveColors.line),

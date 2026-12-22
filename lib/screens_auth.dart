@@ -1,6 +1,7 @@
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'backend.dart';
@@ -95,7 +96,7 @@ class _AuthScreenState extends State<AuthScreen> {
                     builder: (context, scale, child) =>
                         Transform.scale(scale: scale, child: child),
                     child: Container(
-                      padding: const EdgeInsets.all(5),
+                      padding: EdgeInsets.zero,
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(36),
                         gradient: const LinearGradient(
@@ -117,68 +118,26 @@ class _AuthScreenState extends State<AuthScreen> {
                         borderRadius: BorderRadius.circular(31),
                         child: Image.asset(
                           'assets/branding/logo.png',
-                          width: 122,
-                          height: 122,
+                          width: 96,
+                          height: 96,
                         ),
                       ),
                     ),
                   ),
                   const SizedBox(height: 14),
-                  const Text(
+                  Text(
                     'الكهف',
                     style: TextStyle(
                       fontSize: 46,
                       fontWeight: FontWeight.w800,
                       color: Colors.white,
                     ),
-                  ),
+                  ).animate().fadeIn(duration: 600.ms).slideY(begin: 0.3, end: 0),
                   const Text(
                     'دائرتك الخاصة… أنت وأصدقاؤك فقط',
                     style: TextStyle(color: Color(0xFFCFE6E2), fontSize: 15),
                   ),
-                  const SizedBox(height: 8),
-                  Chip(
-                    avatar: const Icon(
-                      LucideIcons.shieldCheck,
-                      size: 16,
-                      color: CaveColors.primaryDark,
-                    ),
-                    label: Text(
-                      widget.backend.modeLabel,
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                    backgroundColor: const Color(0xFFE8C991),
-                    side: BorderSide.none,
-                  ),
-                  const SizedBox(height: 16),
-                  const Wrap(
-                    alignment: WrapAlignment.center,
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      _FeaturePill(
-                        icon: LucideIcons.video,
-                        label: 'مكالمات فيديو',
-                        color: Color(0xFFF0643C),
-                      ),
-                      _FeaturePill(
-                        icon: LucideIcons.phone,
-                        label: 'مكالمات صوتية',
-                        color: Color(0xFFF5B731),
-                      ),
-                      _FeaturePill(
-                        icon: LucideIcons.messagesSquare,
-                        label: 'رسائل لحظية',
-                        color: Color(0xFF2EC4A6),
-                      ),
-                      _FeaturePill(
-                        icon: LucideIcons.bluetooth,
-                        label: 'قريب بلا نت',
-                        color: Color(0xFF38BDF8),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 22),
+                  const SizedBox(height: 24),
                   TweenAnimationBuilder<double>(
                     tween: Tween(begin: 36, end: 0),
                     duration: const Duration(milliseconds: 620),
@@ -194,7 +153,7 @@ class _AuthScreenState extends State<AuthScreen> {
                         child: Container(
                           padding: const EdgeInsets.all(22),
                           decoration: BoxDecoration(
-                            color: CaveColors.surface.withValues(alpha: 0.94),
+                            color: Colors.white,
                             borderRadius: BorderRadius.circular(30),
                             border: Border.all(
                               color: Colors.white.withValues(alpha: 0.65),
@@ -369,43 +328,6 @@ class _AuthScreenState extends State<AuthScreen> {
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _FeaturePill extends StatelessWidget {
-  const _FeaturePill({
-    required this.icon,
-    required this.label,
-    required this.color,
-  });
-  final IconData icon;
-  final String label;
-  final Color color;
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.13),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.28)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 16, color: color),
-          const SizedBox(width: 6),
-          Text(
-            label,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 12.5,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ],
       ),
     );
   }
