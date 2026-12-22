@@ -29,14 +29,14 @@ class ProfileScreen extends StatelessWidget {
                 begin: Alignment.topRight,
                 end: Alignment.bottomLeft,
                 colors: [
-                  Color(0xFF0A3D4A),
-                  Color(0xFF0E6B7A),
+                  Color(0xFF0A1F44),
+                  Color(0xFF1565D8),
                   Color(0xFF2EC4A6),
                 ],
               ),
               boxShadow: const [
                 BoxShadow(
-                  color: Color(0x330A3D4A),
+                  color: Color(0x330A1F44),
                   blurRadius: 24,
                   offset: Offset(0, 12),
                 ),
@@ -62,7 +62,7 @@ class ProfileScreen extends StatelessWidget {
                   ),
                   Text(
                     me.email,
-                    style: const TextStyle(color: Color(0xFFCFE6E2)),
+                    style: const TextStyle(color: Color(0xFFCFE0F5)),
                   ),
                   if (me.bio.isNotEmpty) ...[
                     const SizedBox(height: 8),
@@ -222,7 +222,7 @@ class _Tile extends StatelessWidget {
     return Card(
       child: ListTile(
         leading: CircleAvatar(
-          backgroundColor: const Color(0xFFEFE6D2),
+          backgroundColor: const Color(0xFFE7F0FD),
           child: Icon(icon, color: CaveColors.primary),
         ),
         title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),

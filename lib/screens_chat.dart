@@ -843,14 +843,14 @@ class FriendProfileScreen extends StatelessWidget {
                 begin: Alignment.topRight,
                 end: Alignment.bottomLeft,
                 colors: [
-                  Color(0xFF0A3D4A),
-                  Color(0xFF0E6B7A),
+                  Color(0xFF0A1F44),
+                  Color(0xFF1565D8),
                   Color(0xFF2EC4A6),
                 ],
               ),
               boxShadow: const [
                 BoxShadow(
-                  color: Color(0x330A3D4A),
+                  color: Color(0x330A1F44),
                   blurRadius: 24,
                   offset: Offset(0, 12),
                 ),
@@ -1003,7 +1003,7 @@ class FriendsScreen extends StatelessWidget {
                     gradient: const LinearGradient(
                       begin: Alignment.topRight,
                       end: Alignment.bottomLeft,
-                      colors: [Color(0xFF0A3D4A), Color(0xFF0E6B7A)],
+                      colors: [Color(0xFF0A1F44), Color(0xFF1565D8)],
                     ),
                   ),
                   child: const Column(
@@ -1046,7 +1046,7 @@ class FriendsScreen extends StatelessWidget {
                       Text(
                         'لا أصدقاء معتمدون بعد، لذلك لا تظهر أزرار الاتصال. ادعُ صديقك برمز دعوة من حسابي ← إدارة الدائرة، وفور قبوله ستجد بجانب اسمه زرّي «مكالمة صوتية» و«مكالمة فيديو».',
                         textAlign: TextAlign.center,
-                        style: TextStyle(color: Color(0xFFCFE6E2), height: 1.6),
+                        style: TextStyle(color: Color(0xFFCFE0F5), height: 1.6),
                       ),
                     ],
                   ),
@@ -1396,7 +1396,7 @@ class _CallScreenState extends State<CallScreen> {
                 Text(
                   _status,
                   style: const TextStyle(
-                    color: Color(0xFFCFE6E2),
+                    color: Color(0xFFCFE0F5),
                     fontSize: 15,
                   ),
                 ),

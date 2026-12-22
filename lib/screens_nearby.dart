@@ -293,7 +293,7 @@ class _NearbyScreenState extends State<NearbyScreen> {
                         ListTile(
                           contentPadding: EdgeInsets.zero,
                           leading: const CircleAvatar(
-                            backgroundColor: Color(0xFFEFE6D2),
+                            backgroundColor: Color(0xFFE7F0FD),
                             child: Icon(
                               LucideIcons.user,
                               color: CaveColors.primary,

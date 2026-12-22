@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'backend.dart';
 import 'intro_animation.dart';
@@ -27,6 +28,23 @@ class _AuthScreenState extends State<AuthScreen> {
   bool _signUp = false;
   bool _showPassword = false;
   bool _busy = false;
+  bool _showOnboarding = false;
+
+  @override
+  void initState() {
+    super.initState();
+    SharedPreferences.getInstance().then((prefs) {
+      if (mounted && !(prefs.getBool('onboarding_done') ?? false)) {
+        setState(() => _showOnboarding = true);
+      }
+    });
+  }
+
+  Future<void> _finishOnboarding() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('onboarding_done', true);
+    if (mounted) setState(() => _showOnboarding = false);
+  }
 
   @override
   void dispose() {
@@ -81,6 +99,9 @@ class _AuthScreenState extends State<AuthScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (_showOnboarding) {
+      return _OnboardingScreen(onDone: _finishOnboarding);
+    }
     return Scaffold(
       body: CaveIntro(
         child: AnimatedCaveBackground(
@@ -100,15 +121,11 @@ class _AuthScreenState extends State<AuthScreen> {
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(36),
                         gradient: const LinearGradient(
-                          colors: [
-                            Color(0xFFF5B731),
-                            Color(0xFF2EC4A6),
-                            Color(0xFF38BDF8),
-                          ],
+                          colors: [CaveColors.mint, CaveColors.primary],
                         ),
                         boxShadow: const [
                           BoxShadow(
-                            color: Color(0x66F5B731),
+                            color: Color(0x552EC4A6),
                             blurRadius: 34,
                             offset: Offset(0, 12),
                           ),
@@ -126,16 +143,19 @@ class _AuthScreenState extends State<AuthScreen> {
                   ),
                   const SizedBox(height: 14),
                   Text(
-                    'الكهف',
-                    style: TextStyle(
-                      fontSize: 46,
-                      fontWeight: FontWeight.w800,
-                      color: Colors.white,
-                    ),
-                  ).animate().fadeIn(duration: 600.ms).slideY(begin: 0.3, end: 0),
+                        'الكهف منيب',
+                        style: TextStyle(
+                          fontSize: 42,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.white,
+                        ),
+                      )
+                      .animate()
+                      .fadeIn(duration: 600.ms)
+                      .slideY(begin: 0.3, end: 0),
                   const Text(
-                    'دائرتك الخاصة… أنت وأصدقاؤك فقط',
-                    style: TextStyle(color: Color(0xFFCFE6E2), fontSize: 15),
+                    'تواصل .. شارك .. كن أقرب',
+                    style: TextStyle(color: Color(0xFFCFE0F5), fontSize: 15),
                   ),
                   const SizedBox(height: 24),
                   TweenAnimationBuilder<double>(
@@ -316,7 +336,7 @@ class _AuthScreenState extends State<AuthScreen> {
                         child: Text(
                           'لا يدخل إلا من يوافق عليه منيب أو يحمل رمز دعوة',
                           style: TextStyle(
-                            color: Color(0xFFCFE6E2),
+                            color: Color(0xFFCFE0F5),
                             fontSize: 13,
                           ),
                         ),
@@ -376,7 +396,7 @@ class PendingScreen extends StatelessWidget {
                       : 'أهلًا ${user.name}. حسابك بانتظار موافقة منيب، وستدخل تلقائيًا فور قبوله دون أي خطوة منك.',
                   textAlign: TextAlign.center,
                   style: const TextStyle(
-                    color: Color(0xFFCFE6E2),
+                    color: Color(0xFFCFE0F5),
                     fontSize: 15,
                     height: 1.6,
                   ),
@@ -394,6 +414,162 @@ class PendingScreen extends StatelessWidget {
                     side: const BorderSide(color: Colors.white54),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(16),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// تعريف سريع من 3 صفحات يظهر أول مرة فقط.
+class _OnboardingScreen extends StatefulWidget {
+  const _OnboardingScreen({required this.onDone});
+  final VoidCallback onDone;
+  @override
+  State<_OnboardingScreen> createState() => _OnboardingScreenState();
+}
+
+class _OnboardingScreenState extends State<_OnboardingScreen> {
+  final _controller = PageController();
+  int _page = 0;
+  static const _pages = [
+    (
+      LucideIcons.users,
+      'دائرتك الخاصة',
+      'منصة مغلقة لك ولأصدقائك فقط، بدعوة أو موافقة منيب.',
+    ),
+    (
+      LucideIcons.messagesSquare,
+      'رسائل ومكالمات لحظية',
+      'دردشة خاصة وجماعية ومكالمات صوت وفيديو WebRTC.',
+    ),
+    (
+      LucideIcons.circlePlay,
+      'منشورات وقصص 24 ساعة',
+      'شارك لحظاتك صورة وفيديو، وقصصك تختفي بعد يوم.',
+    ),
+  ];
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: AnimatedCaveBackground(
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(26, 18, 26, 30),
+            child: Column(
+              children: [
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: TextButton(
+                    onPressed: widget.onDone,
+                    child: const Text(
+                      'تخطي',
+                      style: TextStyle(color: Colors.white70),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: PageView.builder(
+                    controller: _controller,
+                    onPageChanged: (i) => setState(() => _page = i),
+                    itemCount: _pages.length,
+                    itemBuilder: (context, i) {
+                      final (icon, title, body) = _pages[i];
+                      return Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(30),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.10),
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: CaveColors.mint.withValues(alpha: 0.6),
+                                width: 2,
+                              ),
+                            ),
+                            child: Icon(icon, size: 64, color: CaveColors.mint),
+                          ).animate().scale(
+                            begin: const Offset(0.7, 0.7),
+                            duration: 450.ms,
+                            curve: Curves.easeOutBack,
+                          ),
+                          const SizedBox(height: 30),
+                          Text(
+                            title,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 28,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            body,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              color: Color(0xFFCFE0F5),
+                              fontSize: 16,
+                              height: 1.6,
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    for (var i = 0; i < _pages.length; i++)
+                      AnimatedContainer(
+                        duration: const Duration(milliseconds: 250),
+                        margin: const EdgeInsets.symmetric(horizontal: 4),
+                        width: _page == i ? 26 : 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: _page == i
+                              ? CaveColors.mint
+                              : Colors.white.withValues(alpha: 0.35),
+                          borderRadius: BorderRadius.circular(99),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 24),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: Colors.white,
+                      foregroundColor: CaveColors.navy,
+                      minimumSize: const Size(0, 56),
+                    ),
+                    onPressed: () {
+                      if (_page == _pages.length - 1) {
+                        widget.onDone();
+                      } else {
+                        _controller.nextPage(
+                          duration: const Duration(milliseconds: 380),
+                          curve: Curves.easeOutCubic,
+                        );
+                      }
+                    },
+                    child: Text(
+                      _page == _pages.length - 1 ? 'بدء الاستخدام' : 'التالي',
                     ),
                   ),
                 ),

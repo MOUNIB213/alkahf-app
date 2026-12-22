@@ -150,7 +150,7 @@ class _IntroPainter extends CustomPainter {
   static final _targets = _archPoints();
   static const _stitchColors = [
     Color(0xFFF5B731), // ذهبي
-    Color(0xFFF0643C), // مرجاني
+    Color(0xFF1565D8), // مرجاني
     Color(0xFF2EC4A6), // نعناعي
     Color(0xFFFFD98A),
   ];

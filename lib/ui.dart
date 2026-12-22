@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'theme.dart';
 
@@ -53,13 +54,13 @@ class CaveAvatar extends StatelessWidget {
       children: [
         CircleAvatar(
           radius: radius,
-          backgroundColor: CaveColors.primaryDark,
+          backgroundColor: CaveColors.navy,
           backgroundImage: bytes == null ? null : MemoryImage(bytes),
           child: bytes == null
               ? Text(
                   initial,
                   style: TextStyle(
-                    color: CaveColors.sand,
+                    color: Colors.white,
                     fontSize: radius * 0.8,
                     fontWeight: FontWeight.w800,
                   ),
@@ -99,13 +100,31 @@ String timeAgo(int ms) {
 void showCaveError(BuildContext context, Object error) {
   final msg = error.toString().replaceFirst('Exception: ', '');
   ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(content: Text(msg), backgroundColor: CaveColors.danger),
+    SnackBar(
+      content: Row(
+        children: [
+          const Icon(LucideIcons.circleAlert, color: Colors.white, size: 20),
+          const SizedBox(width: 10),
+          Expanded(child: Text(msg)),
+        ],
+      ),
+      backgroundColor: CaveColors.danger,
+    ),
   );
 }
 
 void showCaveOk(BuildContext context, String msg) {
   ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(content: Text(msg), backgroundColor: CaveColors.confirm),
+    SnackBar(
+      content: Row(
+        children: [
+          const Icon(LucideIcons.circleCheck, color: Colors.white, size: 20),
+          const SizedBox(width: 10),
+          Expanded(child: Text(msg)),
+        ],
+      ),
+      backgroundColor: CaveColors.confirm,
+    ),
   );
 }
 
@@ -130,7 +149,7 @@ class EmptyState extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(18),
               decoration: const BoxDecoration(
-                color: Color(0xFFEFE6D2),
+                color: CaveColors.blueSoft,
                 shape: BoxShape.circle,
               ),
               child: Icon(icon, size: 34, color: CaveColors.primary),
@@ -185,7 +204,8 @@ class _AnimatedCaveBackgroundState extends State<AnimatedCaveBackground>
 
   @override
   Widget build(BuildContext context) {
-    final reduce = MediaQuery.of(context).disableAnimations || caveReduceMotion.value;
+    final reduce =
+        MediaQuery.of(context).disableAnimations || caveReduceMotion.value;
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -194,7 +214,7 @@ class _AnimatedCaveBackgroundState extends State<AnimatedCaveBackground>
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [Color(0xFF06222E), Color(0xFF0A3D4A), Color(0xFF0E5A68)],
+              colors: [Color(0xFF04122B), Color(0xFF0A1F44), Color(0xFF10305F)],
             ),
           ),
         ),
@@ -334,4 +354,126 @@ class _CaveSkyPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_CaveSkyPainter old) => old.t != t;
+}
+
+/// حالة تحميل هيكلية (Skeleton) بدل دائرة وحدها.
+class CaveLoading extends StatelessWidget {
+  const CaveLoading({super.key, this.label = 'جارٍ التحميل…'});
+  final String label;
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme.surfaceContainerHighest;
+    Widget bar(double w, double h) => Container(
+      width: w,
+      height: h,
+      decoration: BoxDecoration(
+        color: c,
+        borderRadius: BorderRadius.circular(10),
+      ),
+    );
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          bar(180, 16),
+          const SizedBox(height: 12),
+          bar(240, 16),
+          const SizedBox(height: 12),
+          bar(140, 16),
+          const SizedBox(height: 22),
+          const CircularProgressIndicator(),
+          const SizedBox(height: 12),
+          Text(label, style: TextStyle(color: Theme.of(context).hintColor)),
+        ],
+      ),
+    );
+  }
+}
+
+/// حالة خطأ مع زر إعادة محاولة.
+class CaveErrorState extends StatelessWidget {
+  const CaveErrorState({super.key, required this.message, this.onRetry});
+  final String message;
+  final VoidCallback? onRetry;
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(18),
+              decoration: const BoxDecoration(
+                color: Color(0xFFFDECEA),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                LucideIcons.cloudOff,
+                size: 34,
+                color: CaveColors.danger,
+              ),
+            ),
+            const SizedBox(height: 14),
+            const Text(
+              'حدث خطأ',
+              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Theme.of(context).hintColor),
+            ),
+            if (onRetry != null) ...[
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                onPressed: onRetry,
+                icon: const Icon(LucideIcons.refreshCw, size: 18),
+                label: const Text('إعادة المحاولة'),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// عنوان قسم موحّد مع إجراء اختياري.
+class CaveSectionHeader extends StatelessWidget {
+  const CaveSectionHeader({
+    super.key,
+    required this.title,
+    this.actionLabel,
+    this.onAction,
+  });
+  final String title;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Container(
+          width: 4,
+          height: 20,
+          decoration: BoxDecoration(
+            color: CaveColors.mint,
+            borderRadius: BorderRadius.circular(4),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            title,
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+          ),
+        ),
+        if (actionLabel != null)
+          TextButton(onPressed: onAction, child: Text(actionLabel!)),
+      ],
+    );
+  }
 }

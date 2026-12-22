@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'backend.dart';
 import 'models.dart';
 import 'theme.dart';
+import 'screens_extra.dart';
 import 'ui.dart';
 
 class FeedScreen extends StatelessWidget {
@@ -26,10 +27,30 @@ class FeedScreen extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 10),
-            const Text('الكهف'),
+            const Text('الكهف منيب'),
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: 'منشور جديد',
+            icon: const Icon(LucideIcons.squarePlus),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => ComposerScreen(backend: backend, me: me),
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: 'المكالمات',
+            icon: const Icon(LucideIcons.phoneCall),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => CallsScreen(backend: backend, me: me),
+              ),
+            ),
+          ),
           StreamBuilder<List<CaveNotification>>(
             stream: backend.notifications(),
             builder: (context, snap) {
@@ -60,38 +81,71 @@ class FeedScreen extends StatelessWidget {
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 110),
             children: [
-              _StoriesBar(backend: backend, me: me),
+              StoriesBar(backend: backend, me: me),
               const SizedBox(height: 14),
               InkWell(
                 borderRadius: BorderRadius.circular(24),
-                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ComposerScreen(backend: backend, me: me))),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => ComposerScreen(backend: backend, me: me),
+                  ),
+                ),
                 child: Container(
                   padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(color: Theme.of(context).colorScheme.surface, borderRadius: BorderRadius.circular(24), border: Border.all(color: CaveColors.line)),
-                  child: Row(children: [
-                    CircleAvatar(backgroundColor: CaveColors.primary, child: Text(me.name.isEmpty ? '؟' : me.name[0], style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800))),
-                    const SizedBox(width: 12),
-                    Expanded(child: Text('شارك لحظة مع أصدقائك…', style: TextStyle(color: Theme.of(context).hintColor, fontSize: 15))),
-                    const Icon(LucideIcons.imagePlus, color: CaveColors.primary),
-                  ]),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.surface,
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(color: CaveColors.line),
+                  ),
+                  child: Row(
+                    children: [
+                      CircleAvatar(
+                        backgroundColor: CaveColors.primary,
+                        child: Text(
+                          me.name.isEmpty ? '؟' : me.name[0],
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          'شارك لحظة مع أصدقائك…',
+                          style: TextStyle(
+                            color: Theme.of(context).hintColor,
+                            fontSize: 15,
+                          ),
+                        ),
+                      ),
+                      const Icon(
+                        LucideIcons.imagePlus,
+                        color: CaveColors.primary,
+                      ),
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(height: 14),
-              if (snap.connectionState == ConnectionState.waiting &&
+              if (snap.hasError)
+                CaveErrorState(message: '${snap.error}')
+              else if (snap.connectionState == ConnectionState.waiting &&
                   posts.isEmpty)
                 const Padding(
                   padding: EdgeInsets.all(40),
-                  child: Center(child: CircularProgressIndicator()),
+                  child: CaveLoading(label: 'جارٍ تحميل المنشورات…'),
                 )
               else if (posts.isEmpty)
                 const EmptyState(
                   icon: LucideIcons.flame,
                   title: 'الكهف هادئ بعد',
-                  subtitle: 'انشر أول منشور بضغطة زر + في الأسفل',
+                  subtitle: 'شارك أول لحظة من صندوق النشر بالأعلى',
                 )
               else
                 for (final post in posts) ...[
-                  _PostCard(backend: backend, me: me, post: post),
+                  PostCard(backend: backend, me: me, post: post),
                   const SizedBox(height: 14),
                 ],
             ],
@@ -102,8 +156,8 @@ class FeedScreen extends StatelessWidget {
   }
 }
 
-class _StoriesBar extends StatelessWidget {
-  const _StoriesBar({required this.backend, required this.me});
+class StoriesBar extends StatelessWidget {
+  const StoriesBar({super.key, required this.backend, required this.me});
   final CaveBackend backend;
   final CaveUser me;
 
@@ -175,7 +229,7 @@ class _StoriesBar extends StatelessWidget {
                     context,
                     MaterialPageRoute(
                       builder: (_) =>
-                          _StoryViewer(story: story, backend: backend, me: me),
+                          StoryViewer(story: story, backend: backend, me: me),
                     ),
                   ),
                 ),
@@ -215,7 +269,7 @@ class _StoryBubble extends StatelessWidget {
                 gradient: isAdd
                     ? null
                     : const LinearGradient(
-                        colors: [CaveColors.accent, CaveColors.primary],
+                        colors: [CaveColors.mint, CaveColors.primary],
                       ),
                 border: isAdd
                     ? Border.all(color: CaveColors.line, width: 2)
@@ -259,8 +313,9 @@ class _StoryBubble extends StatelessWidget {
   }
 }
 
-class _StoryViewer extends StatelessWidget {
-  const _StoryViewer({
+class StoryViewer extends StatelessWidget {
+  const StoryViewer({
+    super.key,
     required this.story,
     required this.backend,
     required this.me,
@@ -343,12 +398,8 @@ class _StoryViewer extends StatelessWidget {
   }
 }
 
-class _PostCard extends StatelessWidget {
-  const _PostCard({
-    required this.backend,
-    required this.me,
-    required this.post,
-  });
+class PostCard extends StatelessWidget {
+  const PostCard({required this.backend, required this.me, required this.post});
   final CaveBackend backend;
   final CaveUser me;
   final Post post;
@@ -822,10 +873,10 @@ class NotificationsScreen extends StatelessWidget {
             itemBuilder: (context, i) {
               final n = items[i];
               return Card(
-                color: n.read ? CaveColors.surface : const Color(0xFFEAF3F1),
+                color: n.read ? null : CaveColors.mintSoft,
                 child: ListTile(
                   leading: CircleAvatar(
-                    backgroundColor: const Color(0xFFEFE6D2),
+                    backgroundColor: CaveColors.blueSoft,
                     child: Icon(_icon(n.kind), color: CaveColors.primary),
                   ),
                   title: Text('${n.fromName} ${n.text}'),

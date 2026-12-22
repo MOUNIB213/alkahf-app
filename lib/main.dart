@@ -13,9 +13,9 @@ import 'local_backend.dart';
 import 'models.dart';
 import 'screens_auth.dart';
 import 'screens_chat.dart';
+import 'screens_explore.dart';
 import 'screens_home.dart';
 import 'push_service.dart';
-import 'screens_extra.dart';
 import 'screens_profile.dart';
 import 'theme.dart';
 import 'ui.dart';
@@ -47,7 +47,7 @@ class AlkahfApp extends StatelessWidget {
     return ValueListenableBuilder<ThemeMode>(
       valueListenable: caveThemeMode,
       builder: (context, mode, _) => MaterialApp(
-        title: 'الكهف',
+        title: 'الكهف منيب',
         debugShowCheckedModeBanner: false,
         theme: caveTheme(),
         darkTheme: caveTheme(dark: true),
@@ -143,58 +143,78 @@ class _CaveShellState extends State<CaveShell> {
   Widget build(BuildContext context) {
     final pages = [
       FeedScreen(backend: widget.backend, me: widget.me),
+      ExploreScreen(backend: widget.backend, me: widget.me),
+      StoriesScreen(backend: widget.backend, me: widget.me),
       MessagesScreen(backend: widget.backend, me: widget.me),
-      CallsScreen(backend: widget.backend, me: widget.me),
       ProfileScreen(backend: widget.backend, me: widget.me),
     ];
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
-      body: IndexedStack(index: _index, children: pages),
-      floatingActionButton: FloatingActionButton(
-        backgroundColor: CaveColors.coral,
-        foregroundColor: Colors.white,
-        tooltip: 'منشور جديد',
-        onPressed: () => Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) =>
-                ComposerScreen(backend: widget.backend, me: widget.me),
-          ),
+      body: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 260),
+        switchInCurve: Curves.easeOutCubic,
+        child: IndexedStack(
+          key: ValueKey(_index),
+          index: _index,
+          children: pages,
         ),
-        child: const Icon(LucideIcons.plus, size: 28),
       ),
-      floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
-      bottomNavigationBar: BottomAppBar(
-        shape: const CircularNotchedRectangle(),
-        notchMargin: 8,
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceAround,
-          children: [
-            _NavItem(
-              icon: LucideIcons.house,
-              label: 'الرئيسية',
-              selected: _index == 0,
-              onTap: () => setState(() => _index = 0),
+      bottomNavigationBar: Container(
+        decoration: BoxDecoration(
+          color: dark ? const Color(0xFF0D2145) : Colors.white,
+          border: Border(
+            top: BorderSide(
+              color: dark ? const Color(0xFF1E3A68) : CaveColors.line,
             ),
-            _NavItem(
-              icon: LucideIcons.messagesSquare,
-              label: 'الرسائل',
-              selected: _index == 1,
-              onTap: () => setState(() => _index = 1),
-            ),
-            const SizedBox(width: 52),
-            _NavItem(
-              icon: LucideIcons.phoneCall,
-              label: 'المكالمات',
-              selected: _index == 2,
-              onTap: () => setState(() => _index = 2),
-            ),
-            _NavItem(
-              icon: LucideIcons.user,
-              label: 'حسابي',
-              selected: _index == 3,
-              onTap: () => setState(() => _index = 3),
+          ),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x140A1F44),
+              blurRadius: 18,
+              offset: Offset(0, -4),
             ),
           ],
+        ),
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [
+                _NavItem(
+                  icon: LucideIcons.house,
+                  label: 'الرئيسية',
+                  selected: _index == 0,
+                  onTap: () => setState(() => _index = 0),
+                ),
+                _NavItem(
+                  icon: LucideIcons.compass,
+                  label: 'استكشف',
+                  selected: _index == 1,
+                  onTap: () => setState(() => _index = 1),
+                ),
+                _NavItem(
+                  icon: LucideIcons.circlePlay,
+                  label: 'القصص',
+                  selected: _index == 2,
+                  onTap: () => setState(() => _index = 2),
+                ),
+                _NavItem(
+                  icon: LucideIcons.messagesSquare,
+                  label: 'الرسائل',
+                  selected: _index == 3,
+                  onTap: () => setState(() => _index = 3),
+                ),
+                _NavItem(
+                  icon: LucideIcons.user,
+                  label: 'حسابي',
+                  selected: _index == 4,
+                  onTap: () => setState(() => _index = 4),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -215,18 +235,16 @@ class _NavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = selected ? CaveColors.primary : CaveColors.muted;
+    final color = selected ? Colors.white : CaveColors.muted;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(20),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 220),
         curve: Curves.easeOutCubic,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
         decoration: BoxDecoration(
-          color: selected
-              ? CaveColors.primary.withValues(alpha: 0.13)
-              : Colors.transparent,
+          color: selected ? CaveColors.navy : Colors.transparent,
           borderRadius: BorderRadius.circular(20),
         ),
         child: Column(

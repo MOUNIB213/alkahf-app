@@ -1,102 +1,224 @@
 import 'package:flutter/material.dart';
 
-/// وضع المظهر وتقليل الحركة — يضبطهما المستخدم من الإعدادات ويُحفظان محليًا.
 final caveThemeMode = ValueNotifier<ThemeMode>(ThemeMode.system);
 final caveReduceMotion = ValueNotifier<bool>(false);
 
-/// هوية «الكهف»: رمل دافئ + أخضر مزرقّ عميق + كهرماني.
-/// لا بنفسجي ولا وردي. الأخضر للتأكيد فقط.
+/// هوية «الكهف منيب» v4: أبيض نظيف + كحلي عميق + لمسة نعناعية.
+/// لا بنفسجي ولا وردي، تدرّجات قليلة، الأخضر للتأكيد فقط.
 abstract final class CaveColors {
-  static const bg = Color(0xFFFFF4DF);
-  static const surface = Color(0xFFFFFCF5);
-  static const ink = Color(0xFF17323B);
-  static const muted = Color(0xFF6B7B80);
-  static const primary = Color(0xFF0E6B7A);
-  static const primaryDark = Color(0xFF0A3D4A);
-  static const accent = Color(0xFFD99A2B);
-  static const sand = Color(0xFFE8C991);
-  static const line = Color(0xFFE4D9C4);
-  static const danger = Color(0xFFB3261E);
-  static const confirm = Color(0xFF1E7D46);
-  static const coral = Color(0xFFF0643C);
+  static const bg = Color(0xFFF6F8FC);
+  static const surface = Color(0xFFFFFFFF);
+  static const ink = Color(0xFF0A1F44);
+  static const muted = Color(0xFF64748F);
+  static const primary = Color(0xFF1565D8);
+  static const primaryDark = Color(0xFF0A1F44);
+  static const accent = Color(0xFF2EC4A6);
+  static const sand = Color(0xFFDCE9F8);
+  static const line = Color(0xFFE2EAF4);
+  static const danger = Color(0xFFD92D20);
+  static const confirm = Color(0xFF12805C);
+  static const coral = Color(0xFF1565D8);
   static const mint = Color(0xFF2EC4A6);
   static const sky = Color(0xFF38BDF8);
-  static const cream = Color(0xFFFFF7E6);
+  static const cream = Color(0xFFFFFFFF);
+  static const navy = Color(0xFF0A1F44);
+  static const navySoft = Color(0xFF122C5C);
+  static const mintSoft = Color(0xFFE2F7F1);
+  static const blueSoft = Color(0xFFE7F0FD);
+}
+
+abstract final class CaveSpace {
+  static const xs = 6.0, sm = 10.0, md = 16.0, lg = 22.0, xl = 30.0;
+  static const radiusCard = 20.0, radiusInput = 16.0, radiusPill = 999.0;
 }
 
 ThemeData caveTheme({bool dark = false}) {
-  final bg = dark ? const Color(0xFF0B1D24) : CaveColors.bg;
-  final surface = dark ? const Color(0xFF12303A) : CaveColors.surface;
-  final ink = dark ? const Color(0xFFF3E9D2) : CaveColors.ink;
-  final muted = dark ? const Color(0xFFB8C9CC) : CaveColors.muted;
+  final bg = dark ? const Color(0xFF06142B) : CaveColors.bg;
+  final surface = dark ? const Color(0xFF0D2145) : CaveColors.surface;
+  final surface2 = dark ? const Color(0xFF132C59) : const Color(0xFFEFF4FB);
+  final ink = dark ? const Color(0xFFF2F6FD) : CaveColors.ink;
+  final muted = dark ? const Color(0xFFA9BCD6) : CaveColors.muted;
+  final line = dark ? const Color(0xFF1E3A68) : CaveColors.line;
+  final scheme = ColorScheme(
+    brightness: dark ? Brightness.dark : Brightness.light,
+    primary: CaveColors.primary,
+    onPrimary: Colors.white,
+    primaryContainer: dark ? CaveColors.navySoft : CaveColors.blueSoft,
+    onPrimaryContainer: ink,
+    secondary: CaveColors.mint,
+    onSecondary: CaveColors.navy,
+    secondaryContainer: dark ? const Color(0xFF0C3B34) : CaveColors.mintSoft,
+    onSecondaryContainer: ink,
+    error: CaveColors.danger,
+    onError: Colors.white,
+    surface: surface,
+    onSurface: ink,
+    onSurfaceVariant: muted,
+    outline: line,
+    outlineVariant: line,
+    surfaceContainerHighest: surface2,
+  );
   final base = ThemeData(
     useMaterial3: true,
     fontFamily: 'Tajawal',
     scaffoldBackgroundColor: bg,
-    colorScheme: ColorScheme.fromSeed(
-      seedColor: CaveColors.primary,
-      brightness: dark ? Brightness.dark : Brightness.light,
-      surface: surface,
-    ),
+    colorScheme: scheme,
+  );
+  final text = base.textTheme.apply(bodyColor: ink, displayColor: ink);
+  OutlineInputBorder border(Color c, [double w = 1]) => OutlineInputBorder(
+    borderRadius: BorderRadius.circular(CaveSpace.radiusInput),
+    borderSide: BorderSide(color: c, width: w),
   );
   return base.copyWith(
-    textTheme: base.textTheme.apply(bodyColor: ink, displayColor: ink),
+    textTheme: text.copyWith(
+      headlineSmall: text.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
+      titleLarge: text.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+      titleMedium: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+      bodyMedium: text.bodyMedium?.copyWith(height: 1.45),
+    ),
     appBarTheme: AppBarTheme(
       backgroundColor: bg,
       foregroundColor: ink,
       elevation: 0,
+      scrolledUnderElevation: 0.5,
+      shadowColor: line,
       centerTitle: false,
       titleTextStyle: TextStyle(
         fontFamily: 'Tajawal',
-        fontSize: 22,
+        fontSize: 21,
         fontWeight: FontWeight.w800,
         color: ink,
       ),
+      iconTheme: IconThemeData(color: ink, size: 24),
     ),
     cardTheme: CardThemeData(
       color: surface,
-      elevation: 3,
-      shadowColor: const Color(0xFF0A3D4A).withValues(alpha: 0.14),
+      elevation: 0,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(26),
-        side: const BorderSide(color: CaveColors.line),
+        borderRadius: BorderRadius.circular(CaveSpace.radiusCard),
+        side: BorderSide(color: line),
       ),
       margin: EdgeInsets.zero,
     ),
+    dividerTheme: DividerThemeData(color: line, thickness: 1, space: 1),
+    listTileTheme: ListTileThemeData(
+      iconColor: CaveColors.primary,
+      textColor: ink,
+      subtitleTextStyle: TextStyle(color: muted, fontSize: 13),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      minTileHeight: 56,
+    ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: dark ? const Color(0xFF173F4A) : Colors.white,
+      fillColor: surface2,
       labelStyle: TextStyle(color: ink, fontWeight: FontWeight.w600),
       hintStyle: TextStyle(color: muted),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
-        borderSide: const BorderSide(color: CaveColors.line),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
-        borderSide: const BorderSide(color: CaveColors.line),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
-        borderSide: const BorderSide(color: CaveColors.primary, width: 1.6),
-      ),
+      prefixIconColor: muted,
+      suffixIconColor: muted,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+      border: border(line),
+      enabledBorder: border(line),
+      focusedBorder: border(CaveColors.primary, 1.8),
+      errorBorder: border(CaveColors.danger),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         backgroundColor: CaveColors.primary,
         foregroundColor: Colors.white,
         minimumSize: const Size(0, 52),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(CaveSpace.radiusInput),
+        ),
         textStyle: const TextStyle(
           fontFamily: 'Tajawal',
           fontSize: 16,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: ink,
+        minimumSize: const Size(0, 52),
+        side: BorderSide(color: line),
+        backgroundColor: surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(CaveSpace.radiusInput),
+        ),
+        textStyle: const TextStyle(
+          fontFamily: 'Tajawal',
+          fontSize: 15,
           fontWeight: FontWeight.w700,
         ),
       ),
     ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        foregroundColor: CaveColors.primary,
+        textStyle: const TextStyle(
+          fontFamily: 'Tajawal',
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    ),
+    iconButtonTheme: IconButtonThemeData(
+      style: IconButton.styleFrom(
+        foregroundColor: ink,
+        minimumSize: const Size(48, 48),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      ),
+    ),
     chipTheme: base.chipTheme.copyWith(
       backgroundColor: surface,
-      side: const BorderSide(color: CaveColors.line),
+      selectedColor: CaveColors.blueSoft,
+      side: BorderSide(color: line),
+      labelStyle: TextStyle(color: ink, fontWeight: FontWeight.w600),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(CaveSpace.radiusPill),
+      ),
+    ),
+    segmentedButtonTheme: SegmentedButtonThemeData(
+      style: SegmentedButton.styleFrom(
+        backgroundColor: surface2,
+        foregroundColor: muted,
+        selectedBackgroundColor: CaveColors.navy,
+        selectedForegroundColor: Colors.white,
+        side: BorderSide(color: line),
+        textStyle: const TextStyle(
+          fontFamily: 'Tajawal',
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    ),
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: CaveColors.navy,
+      contentTextStyle: const TextStyle(
+        fontFamily: 'Tajawal',
+        color: Colors.white,
+        fontWeight: FontWeight.w600,
+      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      titleTextStyle: TextStyle(
+        fontFamily: 'Tajawal',
+        fontSize: 18,
+        fontWeight: FontWeight.w800,
+        color: ink,
+      ),
+    ),
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+      ),
+    ),
+    progressIndicatorTheme: const ProgressIndicatorThemeData(
+      color: CaveColors.primary,
     ),
   );
 }
