@@ -43,20 +43,33 @@ class CallSession {
     if (statuses.values.any((s) => !s.isGranted)) {
       throw 'اسمح بالميكروفون${video ? ' والكاميرا' : ''} للمكالمة';
     }
-    localStream = await navigator.mediaDevices.getUserMedia({
+    final stream = await navigator.mediaDevices.getUserMedia({
       'audio': true,
       'video': video
           ? {'facingMode': 'user', 'width': 640, 'height': 480}
           : false,
     });
-    localRenderer.srcObject = localStream;
+    if (_closed) {
+      // أُغلقت الشاشة أثناء طلب الإذن: لا نترك الميكروفون أو الكاميرا مفتوحين.
+      for (final t in stream.getTracks()) {
+        await t.stop();
+      }
+      await stream.dispose();
+      throw 'أُنهيت المكالمة';
+    }
+    localStream = stream;
+    localRenderer.srcObject = stream;
   }
 
-  Future<RTCPeerConnection> _createPc(
-    String callId,
-    String mySide,
-    String otherSide,
-  ) async {
+  String? _callId;
+  bool _closed = false;
+  final _localIce = <RTCIceCandidate>[];
+  final _seenRemote = <String>{};
+
+  /// يتغير فقط بناءً على حالة الاتصال الفعلية، لا على حالة وثيقة المكالمة.
+  void Function(RTCPeerConnectionState state)? onConnection;
+
+  Future<RTCPeerConnection> _openPc(String mySide) async {
     final pc = await createPeerConnection(_config);
     _pc = pc;
     for (final track in localStream!.getTracks()) {
@@ -67,113 +80,113 @@ class CallSession {
         remoteRenderer.srcObject = event.streams.first;
       }
     };
+    pc.onConnectionState = (state) => onConnection?.call(state);
+    // يُربط قبل setLocalDescription: المرشحات الأولى تصل قبل إنشاء وثيقة
+    // المكالمة، وكانت تضيع في v4.1 فيفشل الاتصال أحيانًا.
     pc.onIceCandidate = (candidate) {
-      if (candidate.candidate != null) {
-        backend.addIceCandidate(callId, mySide, {
-          'candidate': candidate.candidate,
-          'sdpMid': candidate.sdpMid,
-          'sdpMLineIndex': candidate.sdpMLineIndex,
-        });
+      if (candidate.candidate == null || _closed) return;
+      if (_callId == null) {
+        _localIce.add(candidate);
+      } else {
+        _sendIce(mySide, candidate);
       }
     };
-    _subs.add(
-      backend.iceCandidates(callId, otherSide).listen((list) async {
-        for (final m in list) {
-          final c = RTCIceCandidate(
-            m['candidate'] as String?,
-            m['sdpMid'] as String?,
-            (m['sdpMLineIndex'] as num?)?.toInt(),
-          );
-          if (_remoteSet) {
-            try {
-              await pc.addCandidate(c);
-            } catch (_) {}
-          } else {
-            _pendingIce.add(c);
-          }
-        }
-      }),
-    );
     return pc;
   }
 
+  void _sendIce(String side, RTCIceCandidate c) {
+    backend
+        .addIceCandidate(_callId!, side, {
+          'candidate': c.candidate,
+          'sdpMid': c.sdpMid,
+          'sdpMLineIndex': c.sdpMLineIndex,
+        })
+        .catchError((Object _) {}); // المكالمة انتهت قبل وصول المرشح.
+  }
+
+  void _bindCall(String callId, String mySide, String otherSide) {
+    _callId = callId;
+    for (final c in _localIce) {
+      _sendIce(mySide, c);
+    }
+    _localIce.clear();
+    _subs.add(
+      backend.iceCandidates(callId, otherSide).listen((list) async {
+        for (final m in list) {
+          final key = '${m['sdpMid']}|${m['sdpMLineIndex']}|${m['candidate']}';
+          if (!_seenRemote.add(key)) continue;
+          _pendingIce.add(
+            RTCIceCandidate(
+              m['candidate'] as String?,
+              m['sdpMid'] as String?,
+              (m['sdpMLineIndex'] as num?)?.toInt(),
+            ),
+          );
+        }
+        if (_remoteSet) await _flushIce();
+      }, onError: (Object _) {}),
+    );
+  }
+
   Future<void> _flushIce() async {
-    for (final c in _pendingIce) {
+    final batch = [..._pendingIce];
+    _pendingIce.clear();
+    for (final c in batch) {
       try {
         await _pc?.addCandidate(c);
-      } catch (_) {}
+      } catch (_) {
+        // مرشح غير مدعوم على هذا الجهاز؛ البقية تكفي.
+      }
     }
-    _pendingIce.clear();
+  }
+
+  void _checkOpen() {
+    if (_closed) throw 'أُنهيت المكالمة';
   }
 
   /// المتصل: ينشئ العرض، يكتب وثيقة المكالمة، وينتظر الجواب لحظيًا.
   Future<String> call(String calleeId, {required bool video}) async {
     await _initRenderers();
     await _openMedia(video);
-    // نحتاج callId قبل ICE، فننشئ الاتصال بعد وثيقة مؤقتة بالعرض.
-    final pc = await createPeerConnection(_config);
-    _pc = pc;
-    for (final track in localStream!.getTracks()) {
-      await pc.addTrack(track, localStream!);
-    }
-    pc.onTrack = (event) {
-      if (event.streams.isNotEmpty) {
-        remoteRenderer.srcObject = event.streams.first;
-      }
-    };
+    _checkOpen();
+    final pc = await _openPc('callerCandidates');
     final offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
+    _checkOpen();
     final callId = await backend.startCall(
       calleeId: calleeId,
       video: video,
       offerSdp: offer.sdp ?? '',
     );
-    pc.onIceCandidate = (candidate) {
-      if (candidate.candidate != null) {
-        backend.addIceCandidate(callId, 'callerCandidates', {
-          'candidate': candidate.candidate,
-          'sdpMid': candidate.sdpMid,
-          'sdpMLineIndex': candidate.sdpMLineIndex,
-        });
-      }
-    };
-    _subs.add(
-      backend.iceCandidates(callId, 'calleeCandidates').listen((list) async {
-        for (final m in list) {
-          final c = RTCIceCandidate(
-            m['candidate'] as String?,
-            m['sdpMid'] as String?,
-            (m['sdpMLineIndex'] as num?)?.toInt(),
-          );
-          if (_remoteSet) {
-            try {
-              await pc.addCandidate(c);
-            } catch (_) {}
-          } else {
-            _pendingIce.add(c);
-          }
-        }
-      }),
-    );
+    if (_closed) {
+      await backend.updateCall(callId, {'status': 'ended', 'endedAt': nowMs()});
+      _checkOpen();
+    }
+    _bindCall(callId, 'callerCandidates', 'calleeCandidates');
     _subs.add(
       backend.callStream(callId).listen((doc) async {
-        if (doc?.answerSdp != null && !_remoteSet) {
+        if (doc?.answerSdp != null && !_answered) {
+          _answered = true;
           await pc.setRemoteDescription(
             RTCSessionDescription(doc!.answerSdp, 'answer'),
           );
           _remoteSet = true;
           await _flushIce();
         }
-      }),
+      }, onError: (Object _) {}),
     );
     return callId;
   }
+
+  bool _answered = false;
 
   /// المستقبِل: يقبل المكالمة الواردة ويرد بالجواب.
   Future<void> answer(CallDoc call) async {
     await _initRenderers();
     await _openMedia(call.video);
-    final pc = await _createPc(call.id, 'calleeCandidates', 'callerCandidates');
+    _checkOpen();
+    final pc = await _openPc('calleeCandidates');
+    _bindCall(call.id, 'calleeCandidates', 'callerCandidates');
     await pc.setRemoteDescription(
       RTCSessionDescription(call.offerSdp, 'offer'),
     );
@@ -181,9 +194,11 @@ class CallSession {
     await _flushIce();
     final answer = await pc.createAnswer();
     await pc.setLocalDescription(answer);
+    _checkOpen();
     await backend.updateCall(call.id, {
       'answerSdp': answer.sdp,
       'status': 'accepted',
+      'acceptedAt': nowMs(),
     });
   }
 
@@ -212,6 +227,7 @@ class CallSession {
         'video': true,
         'audio': false,
       });
+      _screen = screen;
       final track = screen.getVideoTracks().firstOrNull;
       if (track == null || _pc == null) return false;
       for (final sender in await _pc!.getSenders()) {
@@ -229,7 +245,15 @@ class CallSession {
     if (tracks.isNotEmpty) await Helper.switchCamera(tracks.first);
   }
 
+  MediaStream? _screen;
+
   Future<void> dispose() async {
+    _closed = true;
+    onConnection = null;
+    for (final t in _screen?.getTracks() ?? <MediaStreamTrack>[]) {
+      await t.stop();
+    }
+    await _screen?.dispose();
     for (final s in _subs) {
       await s.cancel();
     }

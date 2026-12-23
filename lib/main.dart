@@ -38,9 +38,38 @@ Future<void> main() async {
   runApp(AlkahfApp(backend: backend));
 }
 
-class AlkahfApp extends StatelessWidget {
+class AlkahfApp extends StatefulWidget {
   const AlkahfApp({super.key, required this.backend});
   final CaveBackend backend;
+  @override
+  State<AlkahfApp> createState() => _AlkahfAppState();
+}
+
+class _AlkahfAppState extends State<AlkahfApp> {
+  CaveBackend get backend => widget.backend;
+  final _navigator = GlobalKey<NavigatorState>();
+  StreamSubscription<CaveUser?>? _accountSub;
+  String? _openFor;
+
+  @override
+  void initState() {
+    super.initState();
+    // خروج أو تعليق أو تبديل حساب: أغلق كل شاشة مفتوحة فوق الرئيسية،
+    // وإلا بقيت محادثة الحساب السابق ظاهرة.
+    _accountSub = backend.authState().listen((user) {
+      final openFor = user != null && user.isApproved ? user.id : null;
+      if (_openFor != null && openFor != _openFor) {
+        _navigator.currentState?.popUntil((route) => route.isFirst);
+      }
+      _openFor = openFor;
+    }, onError: (Object _) {});
+  }
+
+  @override
+  void dispose() {
+    _accountSub?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -48,6 +77,7 @@ class AlkahfApp extends StatelessWidget {
       valueListenable: caveThemeMode,
       builder: (context, mode, _) => MaterialApp(
         title: 'الكهف منيب',
+        navigatorKey: _navigator,
         debugShowCheckedModeBanner: false,
         theme: caveTheme(),
         darkTheme: caveTheme(dark: true),
@@ -73,7 +103,11 @@ class AlkahfApp extends StatelessWidget {
             if (!user.isApproved) {
               return PendingScreen(backend: backend, user: user);
             }
-            return CaveShell(backend: backend, me: user);
+            return CaveShell(
+              key: ValueKey(user.id),
+              backend: backend,
+              me: user,
+            );
           },
         ),
       ),
@@ -82,7 +116,7 @@ class AlkahfApp extends StatelessWidget {
 }
 
 /// هيكل التطبيق: 5 وجهات بأيقونات خطية، وزر إنشاء في الوسط.
-/// يستمع للمكالمات الواردة لحظيًا ويحدّث حالة الاتصال كل دقيقة.
+/// يستمع للمكالمات الواردة لحظيًا ويحدّث حالة الاتصال كل 3 دقائق وعند العودة.
 class CaveShell extends StatefulWidget {
   const CaveShell({super.key, required this.backend, required this.me});
   final CaveBackend backend;
@@ -91,7 +125,7 @@ class CaveShell extends StatefulWidget {
   State<CaveShell> createState() => _CaveShellState();
 }
 
-class _CaveShellState extends State<CaveShell> {
+class _CaveShellState extends State<CaveShell> with WidgetsBindingObserver {
   int _index = 0;
   Timer? _presenceTimer;
   StreamSubscription<List<CallDoc>>? _incomingSub;
@@ -100,16 +134,23 @@ class _CaveShellState extends State<CaveShell> {
   @override
   void initState() {
     super.initState();
-    widget.backend.touchPresence();
+    WidgetsBinding.instance.addObserver(this);
+    _touchPresence();
     CavePush.init(widget.backend);
     _presenceTimer = Timer.periodic(
-      const Duration(minutes: 1),
-      (_) => widget.backend.touchPresence(),
+      const Duration(minutes: 3),
+      (_) => _touchPresence(),
     );
     if (!widget.backend.isLocal) {
       _incomingSub = widget.backend.incomingCalls().listen((calls) {
         for (final call in calls) {
-          if (_seenCalls.add(call.id) && mounted) {
+          if (!_seenCalls.add(call.id) || !mounted) continue;
+          if (CallScreen.isOpen) {
+            // مشغول: لا نفتح مكالمة فوق مكالمة.
+            widget.backend
+                .updateCall(call.id, {'status': 'rejected', 'endedAt': nowMs()})
+                .catchError((Object _) {});
+          } else {
             Navigator.push(
               context,
               MaterialPageRoute(
@@ -128,12 +169,21 @@ class _CaveShellState extends State<CaveShell> {
             );
           }
         }
-      });
+      }, onError: (Object e) => debugPrint('incoming calls: $e'));
     }
+  }
+
+  void _touchPresence() =>
+      widget.backend.touchPresence().catchError((Object _) {});
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _touchPresence();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _presenceTimer?.cancel();
     _incomingSub?.cancel();
     super.dispose();

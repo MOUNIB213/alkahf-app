@@ -8,10 +8,24 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'theme.dart';
 
+/// ذاكرة لآخر الوسائط المفكوكة: كان كل إعادة بناء تفك الصورة من جديد وتعطي
+/// Image.memory بايتات مختلفة، فتُرسم من الصفر وتومض أثناء التمرير.
+final _decoded = <String, Uint8List>{};
+int _decodedSize = 0;
+const _decodedLimit = 24 * 1024 * 1024;
+
 Uint8List? b64Bytes(String? b64) {
   if (b64 == null || b64.isEmpty) return null;
+  final hit = _decoded.remove(b64);
+  if (hit != null) return _decoded[b64] = hit;
   try {
-    return base64Decode(b64);
+    final bytes = base64Decode(b64);
+    _decoded[b64] = bytes;
+    _decodedSize += bytes.length;
+    while (_decodedSize > _decodedLimit && _decoded.length > 1) {
+      _decodedSize -= _decoded.remove(_decoded.keys.first)!.length;
+    }
+    return bytes;
   } catch (_) {
     return null;
   }

@@ -18,6 +18,7 @@ Future<void> caveBackgroundHandler(RemoteMessage message) async {
 abstract final class CavePush {
   static final _local = FlutterLocalNotificationsPlugin();
   static bool _ready = false;
+  static CaveBackend? _backend;
 
   static const _channels = [
     AndroidNotificationChannel(
@@ -41,7 +42,13 @@ abstract final class CavePush {
   ];
 
   static Future<void> init(CaveBackend backend) async {
-    if (_ready || backend.isLocal) return;
+    if (backend.isLocal) return;
+    _backend = backend;
+    if (_ready) {
+      // حساب آخر على الجهاز نفسه: التهيئة مرة واحدة، والرمز لكل حساب.
+      await _saveToken();
+      return;
+    }
     _ready = true;
     try {
       FirebaseMessaging.onBackgroundMessage(caveBackgroundHandler);
@@ -59,12 +66,22 @@ abstract final class CavePush {
       for (final c in _channels) {
         await android?.createNotificationChannel(c);
       }
-      final token = await messaging.getToken();
-      if (token != null) await backend.saveFcmToken(token);
-      messaging.onTokenRefresh.listen(backend.saveFcmToken);
+      await _saveToken();
+      messaging.onTokenRefresh.listen((_) => _saveToken());
       FirebaseMessaging.onMessage.listen(_show);
     } catch (e) {
       debugPrint('CavePush init failed: $e');
+    }
+  }
+
+  static Future<void> _saveToken() async {
+    try {
+      final token = await FirebaseMessaging.instance.getToken();
+      final backend = _backend;
+      if (token == null || backend?.currentUser == null) return;
+      await backend!.saveFcmToken(token);
+    } catch (e) {
+      debugPrint('FCM token not saved: $e');
     }
   }
 

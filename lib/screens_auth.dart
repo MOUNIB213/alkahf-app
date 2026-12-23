@@ -354,70 +354,151 @@ class _AuthScreenState extends State<AuthScreen> {
 }
 
 /// شاشة انتظار الموافقة.
-class PendingScreen extends StatelessWidget {
+class PendingScreen extends StatefulWidget {
   const PendingScreen({super.key, required this.backend, required this.user});
   final CaveBackend backend;
   final CaveUser user;
+  @override
+  State<PendingScreen> createState() => _PendingScreenState();
+}
+
+class _PendingScreenState extends State<PendingScreen> {
+  final _invite = TextEditingController();
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _invite.dispose();
+    super.dispose();
+  }
+
+  Future<void> _run(Future<void> Function() action, {String? done}) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await action();
+      if (done != null && mounted) showCaveOk(context, done);
+    } catch (e) {
+      if (mounted) showCaveError(context, e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Widget _outlined(IconData icon, String label, VoidCallback onPressed) =>
+      Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: OutlinedButton.icon(
+          onPressed: _busy ? null : onPressed,
+          icon: Icon(icon, color: Colors.white),
+          label: Text(label, style: const TextStyle(color: Colors.white)),
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size(0, 52),
+            side: const BorderSide(color: Colors.white54),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+          ),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
-    final rejected = user.status == 'rejected';
+    final pending = widget.user.status == 'pending';
+    final (title, body) = switch (widget.user.status) {
+      'rejected' => ('لم تُقبل عضويتك', 'تواصل مع منيب إن ظننت أن هذا خطأ.'),
+      'suspended' => (
+        'عضويتك معلّقة مؤقتًا',
+        'لا يمكنك استعمال الكهف الآن. ستعود تلقائيًا إن أُلغي التعليق.',
+      ),
+      'banned' => ('حُظر هذا الحساب', 'لم يعد هذا الحساب عضوًا في الكهف.'),
+      _ => (
+        'طلبك عند باب الكهف',
+        'أهلًا ${widget.user.name}. حسابك بانتظار موافقة منيب، وستدخل تلقائيًا فور قبوله دون أي خطوة منك.',
+      ),
+    };
     return Scaffold(
       body: AnimatedCaveBackground(
         child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(28),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(24),
-                  child: Image.asset(
-                    'assets/branding/logo.png',
-                    width: 96,
-                    height: 96,
-                  ),
-                ),
-                const SizedBox(height: 20),
-                Text(
-                  rejected ? 'لم تُقبل عضويتك' : 'طلبك عند باب الكهف',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 26,
-                    fontWeight: FontWeight.w800,
-                    color: Colors.white,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  rejected
-                      ? 'تواصل مع منيب إن ظننت أن هذا خطأ.'
-                      : 'أهلًا ${user.name}. حسابك بانتظار موافقة منيب، وستدخل تلقائيًا فور قبوله دون أي خطوة منك.',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: Color(0xFFCFE0F5),
-                    fontSize: 15,
-                    height: 1.6,
-                  ),
-                ),
-                const SizedBox(height: 26),
-                OutlinedButton.icon(
-                  onPressed: () => backend.signOut(),
-                  icon: const Icon(LucideIcons.logOut, color: Colors.white),
-                  label: const Text(
-                    'تسجيل الخروج',
-                    style: TextStyle(color: Colors.white),
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(0, 52),
-                    side: const BorderSide(color: Colors.white54),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(28),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(24),
+                      child: Image.asset(
+                        'assets/branding/logo.png',
+                        width: 96,
+                        height: 96,
+                      ),
                     ),
                   ),
-                ),
-              ],
+                  const SizedBox(height: 20),
+                  Text(
+                    title,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 26,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    body,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: Color(0xFFCFE0F5),
+                      fontSize: 15,
+                      height: 1.6,
+                    ),
+                  ),
+                  const SizedBox(height: 22),
+                  if (pending) ...[
+                    TextField(
+                      controller: _invite,
+                      textCapitalization: TextCapitalization.characters,
+                      decoration: const InputDecoration(
+                        hintText: 'لديك رمز دعوة؟ اكتبه هنا',
+                        prefixIcon: Icon(LucideIcons.keyRound),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    FilledButton(
+                      onPressed: _busy
+                          ? null
+                          : () => _run(
+                              () => widget.backend.redeemInvite(_invite.text),
+                            ),
+                      child: const Text('ادخل بالدعوة'),
+                    ),
+                    _outlined(
+                      LucideIcons.mailCheck,
+                      'أكّدت بريدي، تحقّق الآن',
+                      () => _run(
+                        widget.backend.refreshAccount,
+                        done: 'حُدّثت حالة الحساب',
+                      ),
+                    ),
+                    _outlined(
+                      LucideIcons.mail,
+                      'أعد إرسال رابط تأكيد البريد',
+                      () => _run(
+                        widget.backend.resendEmailVerification,
+                        done: 'أُرسل الرابط إلى بريدك إن لم يكن مؤكدًا',
+                      ),
+                    ),
+                  ],
+                  _outlined(
+                    LucideIcons.logOut,
+                    'تسجيل الخروج',
+                    () => _run(widget.backend.signOut),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

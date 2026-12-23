@@ -148,6 +148,12 @@ test('ترحيل v4.1: العضو يحذف حقوله الخاصة من وثيق
   await seed((d) => updateDoc(doc(d, 'users/ali'), { email: 'ali@x.x', fcmToken: 'T', blockedIds: [], mutedIds: [] }));
   await ok(updateDoc(doc(as('ali'), 'users/ali'), { email: deleteField(), fcmToken: deleteField(), blockedIds: deleteField(), mutedIds: deleteField() }));
 });
+test('المدير يحذف بريدًا مكشوفًا من v4.1 ولا يكتبه', async () => {
+  await seed((d) => updateDoc(doc(d, 'users/ali'), { email: 'ali@x.x', fcmToken: 'T' }));
+  await no(updateDoc(doc(as('sara'), 'users/ali'), { email: deleteField(), fcmToken: deleteField() }));
+  await no(updateDoc(doc(as('boss'), 'users/ali'), { email: 'other@x.x' }));
+  await ok(updateDoc(doc(as('boss'), 'users/ali'), { email: deleteField(), fcmToken: deleteField() }));
+});
 test('الحضور: كلٌّ يكتب حضوره', async () => {
   await ok(setDoc(doc(as('ali'), 'presence/ali'), { lastSeen: now() }));
   await no(setDoc(doc(as('ali'), 'presence/sara'), { lastSeen: now() }));
@@ -272,6 +278,12 @@ test('الإشعارات: لا تزوير ولا قراءة لغير صاحبه�
 });
 test('المكالمات للطرفين، ولكل طرف صلاحياته', async () => {
   const cand = (d, side, id) => setDoc(doc(d, `calls/c/${side}/${id}`), { candidate: 'x' });
+  const list = (u, id) => getDocs(query(collection(as(u), 'calls'), where('participants', 'array-contains', id)));
+  await ok(list('sara', 'sara')); await no(list('omar', 'sara'));
+  await ok(getDocs(query(collection(as('sara'), 'calls'), where('calleeId', '==', 'sara'), where('status', '==', 'ringing'))));
+  await ok(getDocs(query(collection(as('sara'), 'posts'), where('savedBy', 'array-contains', 'sara'))));
+  await ok(getDocs(query(collection(as('sara'), 'notifications'), where('toId', '==', 'sara'))));
+  await ok(getDocs(query(collection(as('sara'), 'users'), where('status', '==', 'approved'))));
   await no(getDoc(doc(as('omar'), 'calls/c')));
   await no(cand(as('omar'), 'callerCandidates', '1'));
   await no(cand(as('sara'), 'callerCandidates', '1'));
@@ -283,4 +295,24 @@ test('المكالمات للطرفين، ولكل طرف صلاحياته', asy
   await ok(updateDoc(doc(as('sara'), 'calls/c'), { status: 'accepted', answerSdp: 'a', acceptedAt: now() }));
   await ok(updateDoc(doc(as('ali'), 'calls/c'), { status: 'ended', endedAt: now() }));
   await no(updateDoc(doc(as('sara'), 'calls/c'), { status: 'accepted' }));
+});
+
+// ---- العقد مع التطبيق: هذه الحمولات يولّدها test/v5_test.dart من نماذج Dart نفسها
+test('حمولات التطبيق الفعلية مقبولة', async () => {
+  const p = JSON.parse(readFileSync(new URL('./payloads.json', import.meta.url), 'utf8'));
+  const d = as('ali'); const at = { createdAt: now() };
+  const put = (path, data) => setDoc(doc(d, path), data);
+  await ok(put('conversations/ali_sara/messages/app', { ...p.message, ...at }));
+  await ok(put('posts/app', { ...p.post, ...at }));
+  await ok(put('posts/p/comments/app', { ...p.comment, ...at }));
+  await ok(put('stories/app', { ...p.story, ...at }));
+  await ok(put('conversations/ali_boss', p.direct));
+  await ok(put('conversations/newgroup', p.group));
+  await ok(put('notifications/app', { ...p.notification, ...at }));
+});
+test('دفعة قراءة رسائل كما يرسلها التطبيق', async () => {
+  await seed(async (d) => { for (let i = 0; i < 8; i++) await setDoc(doc(d, `conversations/ali_sara/messages/r${i}`), msg('ali')); });
+  const d = as('sara'); const b = writeBatch(d);
+  for (let i = 0; i < 8; i++) b.update(doc(d, `conversations/ali_sara/messages/r${i}`), { readBy: arrayUnion('sara') });
+  await ok(b.commit());
 });

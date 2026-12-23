@@ -25,6 +25,12 @@ flutter test
 flutter build apk --release
 ```
 
+## v5.0.0 — قيد التطوير
+
+الحالة الفعلية لكل مرحلة في [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md)، والتغييرات في
+[CHANGELOG.md](CHANGELOG.md). اختبار القواعد: `cd firebase_tests && npm ci && npm test`
+(يلزم Java 25).
+
 ## v3.0.0 — كل المراحل دفعة واحدة (نسخة معمع)
 دخول Google/بريد + تأكيد بريد + استعادة + خروج من كل الأجهزة (sessionEpoch)،
 موافقة/دعوة، ملفات وحضور قابل للإخفاء وحظر وكتم، منشورات (حفظ/إشارات/فيديو قصير)

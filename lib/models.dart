@@ -18,7 +18,7 @@ class CaveUser {
     this.bio = '',
     this.avatarB64,
     this.role = 'member', // admin | member
-    this.status = 'pending', // pending | approved | rejected
+    this.status = 'pending', // pending|approved|rejected|suspended|banned
     this.lastSeen = 0,
     this.createdAt = 0,
     this.hidePresence = false,
@@ -37,7 +37,7 @@ class CaveUser {
   bool get isApproved => status == 'approved';
   bool get isOnline =>
       !hidePresence &&
-      DateTime.now().millisecondsSinceEpoch - lastSeen < 2 * 60 * 1000;
+      DateTime.now().millisecondsSinceEpoch - lastSeen < 5 * 60 * 1000;
 
   Map<String, dynamic> toMap() => {
     'name': name,
@@ -267,6 +267,8 @@ class Conversation {
       );
 }
 
+enum MessageState { sending, sent, read, failed }
+
 class Message {
   const Message({
     required this.id,
@@ -287,6 +289,8 @@ class Message {
     this.editedAt = 0,
     this.deleted = false,
     this.createdAt = 0,
+    this.pending = false,
+    this.failed = false,
   });
   final String id, senderId, senderName, text, kind, fileName, replyText;
   final String? imageB64, mediaB64, replyToId;
@@ -295,6 +299,16 @@ class Message {
   final Map<String, String> reactions;
   final List<String> readBy;
   final bool deleted;
+
+  /// حالة الجهاز فقط ولا تُحفظ في الخادم: لم يؤكد الخادم الرسالة بعد / رفضها.
+  final bool pending, failed;
+  MessageState get state => failed
+      ? MessageState.failed
+      : pending
+      ? MessageState.sending
+      : readBy.any((id) => id != senderId)
+      ? MessageState.read
+      : MessageState.sent;
   String get displayText => deleted ? 'حُذفت الرسالة' : text;
   Map<String, dynamic> toMap() => {
     'senderId': senderId,
@@ -315,7 +329,12 @@ class Message {
     'deleted': deleted,
     'createdAt': createdAt,
   };
-  factory Message.fromMap(String id, Map<String, dynamic> m) => Message(
+  factory Message.fromMap(
+    String id,
+    Map<String, dynamic> m, {
+    bool pending = false,
+    bool failed = false,
+  }) => Message(
     id: id,
     senderId: _s(m['senderId']),
     senderName: _s(m['senderName']),
@@ -334,6 +353,8 @@ class Message {
     editedAt: _i(m['editedAt']),
     deleted: m['deleted'] == true,
     createdAt: _i(m['createdAt']),
+    pending: pending,
+    failed: failed,
   );
 }
 
@@ -343,15 +364,17 @@ class CaveNotification {
     required this.toId,
     required this.fromName,
     required this.kind,
+    this.fromId = '',
     this.text = '',
     this.read = false,
     this.createdAt = 0,
   });
-  final String id, toId, fromName, kind, text;
+  final String id, toId, fromId, fromName, kind, text;
   final bool read;
   final int createdAt;
   Map<String, dynamic> toMap() => {
     'toId': toId,
+    'fromId': fromId,
     'fromName': fromName,
     'kind': kind,
     'text': text,
@@ -362,6 +385,7 @@ class CaveNotification {
       CaveNotification(
         id: id,
         toId: _s(m['toId']),
+        fromId: _s(m['fromId']),
         fromName: _s(m['fromName']),
         kind: _s(m['kind']),
         text: _s(m['text']),
@@ -371,10 +395,49 @@ class CaveNotification {
 }
 
 class Invite {
-  const Invite({required this.code, this.usedBy, this.createdAt = 0});
+  const Invite({
+    required this.code,
+    this.usedBy,
+    this.createdAt = 0,
+    this.maxUses = 1,
+    this.uses = 0,
+    this.expiresAt = 0,
+    this.revoked = false,
+  });
   final String code;
   final String? usedBy;
-  final int createdAt;
+
+  /// [expiresAt] صفر = بلا انتهاء.
+  final int createdAt, maxUses, uses, expiresAt;
+  final bool revoked;
+  bool get isExpired =>
+      expiresAt > 0 && expiresAt <= DateTime.now().millisecondsSinceEpoch;
+  bool get isUsable => !revoked && !isExpired && uses < maxUses;
+
+  /// يقرأ أيضًا رموز v4.1 التي كانت تحمل usedBy فقط.
+  factory Invite.fromMap(String code, Map<String, dynamic> m) => Invite(
+    code: code,
+    usedBy: m['usedBy'] as String?,
+    createdAt: _i(m['createdAt']),
+    maxUses: m['maxUses'] == null ? 1 : _i(m['maxUses']),
+    uses: m['uses'] == null ? (m['usedBy'] == null ? 0 : 1) : _i(m['uses']),
+    expiresAt: _i(m['expiresAt']),
+    revoked: m['revoked'] == true,
+  );
+}
+
+/// سطر في سجل قرارات الإدارة؛ لا يُعدّل ولا يُحذف (مفروض في القواعد).
+class AuditEntry {
+  const AuditEntry({
+    required this.id,
+    required this.actorName,
+    required this.targetName,
+    required this.fromStatus,
+    required this.toStatus,
+    this.at = 0,
+  });
+  final String id, actorName, targetName, fromStatus, toStatus;
+  final int at;
 }
 
 /// وثيقة إشارة مكالمة WebRTC في Firestore.
@@ -391,13 +454,19 @@ class CallDoc {
     this.participants = const [],
     this.endedAt = 0,
     this.createdAt = 0,
+    this.acceptedAt = 0,
   });
   final String id, callerId, callerName, calleeId, status;
   final bool video;
   final String? offerSdp, answerSdp;
   final List<String> participants;
-  final int endedAt, createdAt;
+  final int endedAt, createdAt, acceptedAt;
   bool get isGroup => participants.length > 2;
+
+  /// مدة المكالمة، أو null إن لم تُقبل أو لم يُسجَّل انتهاؤها.
+  Duration? get duration => acceptedAt > 0 && endedAt > acceptedAt
+      ? Duration(milliseconds: endedAt - acceptedAt)
+      : null;
   factory CallDoc.fromMap(String id, Map<String, dynamic> m) => CallDoc(
     id: id,
     callerId: _s(m['callerId']),
@@ -409,6 +478,7 @@ class CallDoc {
     answerSdp: m['answerSdp'] as String?,
     participants: _ls(m['participants']),
     endedAt: _i(m['endedAt']),
+    acceptedAt: _i(m['acceptedAt']),
     createdAt: _i(m['createdAt']),
   );
 }

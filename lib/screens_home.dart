@@ -7,10 +7,28 @@ import 'theme.dart';
 import 'screens_extra.dart';
 import 'ui.dart';
 
-class FeedScreen extends StatelessWidget {
+class FeedScreen extends StatefulWidget {
   const FeedScreen({super.key, required this.backend, required this.me});
   final CaveBackend backend;
   final CaveUser me;
+  @override
+  State<FeedScreen> createState() => _FeedScreenState();
+}
+
+class _FeedScreenState extends State<FeedScreen> {
+  CaveBackend get backend => widget.backend;
+  CaveUser get me => widget.me;
+  static const _page = 20;
+  int _limit = _page;
+
+  bool _onScroll(ScrollNotification n, int loaded) {
+    if (n.metrics.axis == Axis.vertical &&
+        n.metrics.extentAfter < 600 &&
+        loaded >= _limit) {
+      setState(() => _limit += _page);
+    }
+    return false;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -73,82 +91,91 @@ class FeedScreen extends StatelessWidget {
         ],
       ),
       body: StreamBuilder<List<Post>>(
-        stream: backend.posts(),
+        stream: backend.posts(limit: _limit),
         builder: (context, snap) {
           final posts = (snap.data ?? [])
               .where((p) => !me.blockedIds.contains(p.authorId))
               .toList();
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 110),
-            children: [
-              StoriesBar(backend: backend, me: me),
-              const SizedBox(height: 14),
-              InkWell(
-                borderRadius: BorderRadius.circular(24),
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => ComposerScreen(backend: backend, me: me),
-                  ),
-                ),
-                child: Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.surface,
-                    borderRadius: BorderRadius.circular(24),
-                    border: Border.all(color: CaveColors.line),
-                  ),
-                  child: Row(
-                    children: [
-                      CircleAvatar(
-                        backgroundColor: CaveColors.primary,
-                        child: Text(
-                          me.name.isEmpty ? '؟' : me.name[0],
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          'شارك لحظة مع أصدقائك…',
-                          style: TextStyle(
-                            color: Theme.of(context).hintColor,
-                            fontSize: 15,
-                          ),
-                        ),
-                      ),
-                      const Icon(
-                        LucideIcons.imagePlus,
-                        color: CaveColors.primary,
-                      ),
-                    ],
-                  ),
+          final header = <Widget>[
+            StoriesBar(backend: backend, me: me),
+            const SizedBox(height: 14),
+            InkWell(
+              borderRadius: BorderRadius.circular(24),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => ComposerScreen(backend: backend, me: me),
                 ),
               ),
-              const SizedBox(height: 14),
-              if (snap.hasError)
-                CaveErrorState(message: '${snap.error}')
-              else if (snap.connectionState == ConnectionState.waiting &&
-                  posts.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.all(40),
-                  child: CaveLoading(label: 'جارٍ تحميل المنشورات…'),
-                )
-              else if (posts.isEmpty)
-                const EmptyState(
-                  icon: LucideIcons.flame,
-                  title: 'الكهف هادئ بعد',
-                  subtitle: 'شارك أول لحظة من صندوق النشر بالأعلى',
-                )
-              else
-                for (final post in posts) ...[
-                  PostCard(backend: backend, me: me, post: post),
-                  const SizedBox(height: 14),
-                ],
-            ],
+              child: Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.surface,
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(color: CaveColors.line),
+                ),
+                child: Row(
+                  children: [
+                    CircleAvatar(
+                      backgroundColor: CaveColors.primary,
+                      child: Text(
+                        me.name.isEmpty ? '؟' : me.name[0],
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        'شارك لحظة مع أصدقائك…',
+                        style: TextStyle(
+                          color: Theme.of(context).hintColor,
+                          fontSize: 15,
+                        ),
+                      ),
+                    ),
+                    const Icon(
+                      LucideIcons.imagePlus,
+                      color: CaveColors.primary,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            if (snap.hasError)
+              CaveErrorState(message: '${snap.error}')
+            else if (snap.connectionState == ConnectionState.waiting &&
+                posts.isEmpty)
+              const Padding(
+                padding: EdgeInsets.all(40),
+                child: CaveLoading(label: 'جارٍ تحميل المنشورات…'),
+              )
+            else if (posts.isEmpty)
+              const EmptyState(
+                icon: LucideIcons.flame,
+                title: 'الكهف هادئ بعد',
+                subtitle: 'شارك أول لحظة من صندوق النشر بالأعلى',
+              ),
+          ];
+          // builder: تُبنى البطاقات الظاهرة فقط بدل كل المنشورات وصورها.
+          return NotificationListener<ScrollNotification>(
+            onNotification: (n) => _onScroll(n, snap.data?.length ?? 0),
+            child: ListView.builder(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 110),
+              itemCount: header.length + posts.length,
+              itemBuilder: (context, i) {
+                if (i < header.length) return header[i];
+                final post = posts[i - header.length];
+                return Padding(
+                  key: ValueKey(post.id),
+                  padding: const EdgeInsets.only(bottom: 14),
+                  child: PostCard(backend: backend, me: me, post: post),
+                );
+              },
+            ),
           );
         },
       ),
@@ -313,7 +340,7 @@ class _StoryBubble extends StatelessWidget {
   }
 }
 
-class StoryViewer extends StatelessWidget {
+class StoryViewer extends StatefulWidget {
   const StoryViewer({
     super.key,
     required this.story,
@@ -324,8 +351,21 @@ class StoryViewer extends StatelessWidget {
   final CaveBackend backend;
   final CaveUser me;
   @override
+  State<StoryViewer> createState() => _StoryViewerState();
+}
+
+class _StoryViewerState extends State<StoryViewer> {
+  Story get story => widget.story;
+  CaveUser get me => widget.me;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.backend.viewStory(story).catchError((Object _) {});
+  }
+
+  @override
   Widget build(BuildContext context) {
-    backend.viewStory(story);
     final bytes = b64Bytes(story.imageB64);
     return Scaffold(
       backgroundColor: Colors.black,

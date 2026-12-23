@@ -170,7 +170,11 @@ service cloud.firestore {
           && request.resource.data.status in
                ['pending', 'approved', 'rejected', 'suspended', 'banned']
           && request.resource.data.role in ['member', 'admin']
-          && audited());
+          && audited())
+        // المدير يزيل بريدًا أو رمزًا مكشوفًا من v4.1، حذفًا فقط.
+        || (admin()
+          && changed().hasOnly(['email', 'fcmToken'])
+          && !request.resource.data.keys().hasAny(['email', 'fcmToken']));
       allow delete: if false;
 
       // بريدي ورمز الإشعارات وقوائم الحظر والكتم: لي وحدي،
@@ -400,7 +404,9 @@ service cloud.firestore {
       function party(d) { return uid() == d.callerId || uid() == d.calleeId; }
       function open(d) { return d.status in ['ringing', 'accepted']; }
 
-      allow read: if approved() && party(resource.data);
+      // participants ثابتة ومطابقة للطرفين منذ الإنشاء؛ يحتاجها استعلام السجل.
+      allow read: if approved() && (party(resource.data)
+        || uid() in resource.data.participants);
       allow create: if approved()
         && request.resource.data.callerId == uid()
         && request.resource.data.callerName == me().name

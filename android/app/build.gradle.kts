@@ -37,11 +37,23 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        System.getenv("CAVE_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }?.let { path ->
+            create("cave") {
+                storeFile = file(path)
+                storePassword = System.getenv("CAVE_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("CAVE_KEY_ALIAS")
+                keyPassword = System.getenv("CAVE_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // مفتاح ثابت من متغيرات البيئة (أسرار GitHub)، وإلا مفتاح debug.
+            // لا يوضع ملف المفتاح ولا كلمة مروره في المستودع أبدًا.
+            signingConfig = signingConfigs.findByName("cave")
+                ?: signingConfigs.getByName("debug")
         }
     }
 

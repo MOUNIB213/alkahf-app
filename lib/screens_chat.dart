@@ -189,6 +189,13 @@ class MessagesScreen extends StatelessWidget {
   }
 }
 
+String messageStateLabel(MessageState s) => switch (s) {
+  MessageState.sending => 'جارٍ الإرسال…',
+  MessageState.sent => 'أُرسلت ✓',
+  MessageState.read => 'قُرئت ✓✓',
+  MessageState.failed => 'فشل الإرسال — اضغط للمحاولة',
+};
+
 class ChatScreen extends StatefulWidget {
   const ChatScreen({
     super.key,
@@ -212,7 +219,6 @@ class _ChatScreenState extends State<ChatScreen> {
   final _scroll = ScrollController();
   bool _busy = false;
   Message? _replyTo;
-  Timer? _typingTimer;
   final _recorder = AudioRecorder();
   bool _recording = false;
   DateTime? _recordStart;
@@ -220,14 +226,120 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   void initState() {
     super.initState();
-    widget.backend.markConversationRead(widget.conversationId);
+    _scroll.addListener(_onScroll);
+    _playerDone = _player.onPlayerComplete.listen((_) {
+      if (mounted) setState(() => _playingId = null);
+    });
+  }
+
+  static const _page = 40;
+  int _limit = _page;
+  int _loaded = 0;
+  String? _lastRead;
+  DateTime _lastTyping = DateTime(0);
+  final _player = AudioPlayer();
+  StreamSubscription<void>? _playerDone;
+  String? _playingId;
+
+  /// القائمة معكوسة: نهاية التمرير هي الرسائل الأقدم.
+  void _onScroll() {
+    if (_scroll.position.extentAfter < 300 && _loaded >= _limit) {
+      setState(() => _limit += _page);
+    }
+  }
+
+  void _markRead(List<Message> messages) {
+    final last = messages.where((m) => m.senderId != widget.me.id).lastOrNull;
+    if (last == null || last.id == _lastRead) return;
+    _lastRead = last.id;
+    widget.backend
+        .markConversationRead(widget.conversationId, visible: messages)
+        .catchError((Object _) => _lastRead = null);
+  }
+
+  void _typed(String value) {
+    // كتابة واحدة كل 3 ثوانٍ بدل كتابة في Firestore مع كل حرف.
+    final now = DateTime.now();
+    if (value.isNotEmpty && now.difference(_lastTyping).inSeconds >= 3) {
+      _lastTyping = now;
+      widget.backend
+          .setTyping(widget.conversationId, true)
+          .catchError((Object _) {});
+    }
+  }
+
+  Future<void> _togglePlay(Message m) async {
+    try {
+      if (_playingId == m.id) {
+        await _player.stop();
+        if (mounted) setState(() => _playingId = null);
+        return;
+      }
+      final bytes = b64Bytes(m.mediaB64);
+      if (bytes == null) return;
+      await _player.stop();
+      await _player.play(BytesSource(bytes));
+      if (mounted) setState(() => _playingId = m.id);
+    } catch (e) {
+      if (mounted) showCaveError(context, e);
+    }
+  }
+
+  /// يحفظ الملف حيث يختار المستخدم، فيفتحه بأي تطبيق على جهازه.
+  Future<void> _saveMedia(Message m) async {
+    final bytes = b64Bytes(m.mediaB64);
+    if (bytes == null) return;
+    try {
+      final path = await FilePicker.saveFile(
+        fileName: m.fileName.isEmpty
+            ? 'alkahf-${m.id}${m.kind == 'video' ? '.mp4' : ''}'
+            : m.fileName,
+        bytes: bytes,
+      );
+      if (path != null && mounted) showCaveOk(context, 'حُفظ الملف');
+    } catch (e) {
+      if (mounted) showCaveError(context, e);
+    }
+  }
+
+  Future<void> _failedMenu(Message m) async {
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(LucideIcons.refreshCw),
+              title: const Text('إعادة الإرسال'),
+              onTap: () => Navigator.pop(context, 'retry'),
+            ),
+            ListTile(
+              leading: const Icon(LucideIcons.trash2, color: CaveColors.danger),
+              title: const Text('حذف من هذا الجهاز'),
+              onTap: () => Navigator.pop(context, 'discard'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (action == 'discard') {
+      widget.backend.discardFailedMessage(widget.conversationId, m.id);
+    } else if (action == 'retry') {
+      try {
+        await widget.backend.retryMessage(widget.conversationId, m);
+      } catch (e) {
+        if (mounted) showCaveError(context, e);
+      }
+    }
   }
 
   @override
   void dispose() {
     _controller.dispose();
     _scroll.dispose();
-    _typingTimer?.cancel();
+    _playerDone?.cancel();
+    _player.dispose();
     _recorder.dispose();
     super.dispose();
   }
@@ -264,8 +376,10 @@ class _ChatScreenState extends State<ChatScreen> {
         lng: lng,
         replyTo: _replyTo,
       );
-      _controller.clear();
+      // الصورة أو الملف لا يمسحان نصًا لم يُرسل بعد.
+      if (textOverride == null) _controller.clear();
       _replyTo = null;
+      if (_scroll.hasClients) _scroll.jumpTo(0);
     } catch (e) {
       if (mounted) showCaveError(context, e);
     } finally {
@@ -274,6 +388,7 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Future<void> _messageMenu(Message m, bool mine) async {
+    if (m.failed) return _failedMenu(m);
     final action = await showModalBottomSheet<String>(
       context: context,
       builder: (_) => SafeArea(
@@ -392,46 +507,58 @@ class _ChatScreenState extends State<ChatScreen> {
                       fontWeight: FontWeight.w800,
                     ),
                   ),
-                  Text(
-                    widget.other.isOnline ? 'متصل الآن' : 'غير متصل',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: widget.other.isOnline
-                          ? CaveColors.confirm
-                          : CaveColors.muted,
+                  if (!widget.isGroup)
+                    Text(
+                      widget.other.isOnline ? 'متصل الآن' : 'غير متصل',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: widget.other.isOnline
+                            ? CaveColors.confirm
+                            : CaveColors.muted,
+                      ),
                     ),
-                  ),
                 ],
               ),
             ),
           ],
         ),
-        actions: [
-          IconButton(
-            icon: const Icon(LucideIcons.phone),
-            tooltip: 'مكالمة صوتية',
-            onPressed: () => _startCall(false),
-          ),
-          IconButton(
-            icon: const Icon(LucideIcons.video),
-            tooltip: 'مكالمة فيديو',
-            onPressed: () => _startCall(true),
-          ),
-        ],
+        // المكالمة فردية فقط؛ الجماعية تحتاج خادم SFU غير موجود.
+        actions: widget.isGroup
+            ? null
+            : [
+                IconButton(
+                  icon: const Icon(LucideIcons.phone),
+                  tooltip: 'مكالمة صوتية',
+                  onPressed: () => _startCall(false),
+                ),
+                IconButton(
+                  icon: const Icon(LucideIcons.video),
+                  tooltip: 'مكالمة فيديو',
+                  onPressed: () => _startCall(true),
+                ),
+              ],
       ),
       body: Column(
         children: [
-          CallActionBar(backend: widget.backend, other: widget.other),
+          if (!widget.isGroup)
+            CallActionBar(backend: widget.backend, other: widget.other),
           Expanded(
             child: StreamBuilder<List<Message>>(
-              stream: widget.backend.messages(widget.conversationId),
+              stream: widget.backend.messages(
+                widget.conversationId,
+                limit: _limit,
+              ),
               builder: (context, snap) {
-                final messages = snap.data ?? [];
+                if (snap.hasError) {
+                  return const CaveErrorState(message: 'تعذّر تحميل الرسائل');
+                }
+                if (snap.data == null) {
+                  return const CaveLoading(label: 'جارٍ تحميل الرسائل…');
+                }
+                final messages = snap.data!;
+                _loaded = messages.length;
                 WidgetsBinding.instance.addPostFrameCallback((_) {
-                  if (_scroll.hasClients) {
-                    _scroll.jumpTo(_scroll.position.maxScrollExtent);
-                  }
-                  widget.backend.markConversationRead(widget.conversationId);
+                  if (mounted) _markRead(messages);
                 });
                 if (messages.isEmpty) {
                   return EmptyState(
@@ -441,13 +568,16 @@ class _ChatScreenState extends State<ChatScreen> {
                 }
                 return ListView.builder(
                   controller: _scroll,
+                  reverse: true,
                   padding: const EdgeInsets.all(16),
                   itemCount: messages.length,
                   itemBuilder: (context, i) {
-                    final m = messages[i];
+                    final m = messages[messages.length - 1 - i];
                     final mine = m.senderId == widget.me.id;
                     final bytes = b64Bytes(m.imageB64);
                     return GestureDetector(
+                      key: ValueKey(m.id),
+                      onTap: m.failed ? () => _failedMenu(m) : null,
                       onLongPress: () => _messageMenu(m, mine),
                       child: Align(
                         alignment: mine
@@ -529,35 +659,28 @@ class _ChatScreenState extends State<ChatScreen> {
                                 ),
                               if (m.kind == 'voice')
                                 TextButton.icon(
-                                  onPressed: () async {
-                                    final b = b64Bytes(m.mediaB64);
-                                    if (b != null) {
-                                      await AudioPlayer().play(BytesSource(b));
-                                    }
-                                  },
-                                  icon: const Icon(LucideIcons.play),
+                                  onPressed: () => _togglePlay(m),
+                                  icon: Icon(
+                                    _playingId == m.id
+                                        ? LucideIcons.square
+                                        : LucideIcons.play,
+                                  ),
                                   label: Text(
                                     'صوتية ${(m.durationMs / 1000).round()} ث',
                                   ),
                                 ),
-                              if (m.kind == 'file' || m.kind == 'video')
-                                Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      m.kind == 'video'
-                                          ? LucideIcons.video
-                                          : LucideIcons.file,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Flexible(
-                                      child: Text(
-                                        m.fileName.isEmpty
-                                            ? m.kind
-                                            : m.fileName,
-                                      ),
-                                    ),
-                                  ],
+                              if ((m.kind == 'file' || m.kind == 'video') &&
+                                  !m.deleted)
+                                TextButton.icon(
+                                  onPressed: () => _saveMedia(m),
+                                  icon: Icon(
+                                    m.kind == 'video'
+                                        ? LucideIcons.video
+                                        : LucideIcons.file,
+                                  ),
+                                  label: Text(
+                                    '${m.fileName.isEmpty ? (m.kind == 'video' ? 'فيديو' : 'ملف') : m.fileName} — حفظ',
+                                  ),
                                 ),
                               if (m.kind == 'location' && m.lat != null)
                                 Text(
@@ -571,7 +694,7 @@ class _ChatScreenState extends State<ChatScreen> {
                               const SizedBox(height: 4),
                               Text(
                                 '${timeAgo(m.createdAt)}${m.editedAt > 0 ? ' • عُدّلت' : ''}'
-                                '${mine ? (m.readBy.length > 1 ? ' • قُرئت ✓✓' : ' • أُرسلت ✓') : ''}',
+                                '${mine ? ' • ${messageStateLabel(m.state)}' : ''}',
                                 style: TextStyle(
                                   fontSize: 10.5,
                                   color: mine
@@ -599,7 +722,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   conv?.typing.entries.any(
                     (e) =>
                         e.key != widget.me.id &&
-                        DateTime.now().millisecondsSinceEpoch - e.value < 5000,
+                        DateTime.now().millisecondsSinceEpoch - e.value < 6000,
                   ) ??
                   false;
               return typing
@@ -726,20 +849,7 @@ class _ChatScreenState extends State<ChatScreen> {
                             ? 'اكتب رسالة…'
                             : 'رد على: ${_replyTo!.displayText}',
                       ),
-                      onChanged: (v) {
-                        widget.backend.setTyping(
-                          widget.conversationId,
-                          v.isNotEmpty,
-                        );
-                        _typingTimer?.cancel();
-                        _typingTimer = Timer(
-                          const Duration(seconds: 3),
-                          () => widget.backend.setTyping(
-                            widget.conversationId,
-                            false,
-                          ),
-                        );
-                      },
+                      onChanged: _typed,
                       onSubmitted: (_) => _send(),
                     ),
                   ),
@@ -1246,6 +1356,9 @@ class CallScreen extends StatefulWidget {
   final bool video;
   final bool outgoing;
   final CallDoc? incomingCall;
+
+  static int _open = 0;
+  static bool get isOpen => _open > 0;
   @override
   State<CallScreen> createState() => _CallScreenState();
 }
@@ -1259,24 +1372,74 @@ class _CallScreenState extends State<CallScreen> {
   bool _ended = false;
   StreamSubscription<CallDoc?>? _callSub;
 
+  /// مدة الرنين قبل اعتبار المكالمة فائتة.
+  static const ringTimeout = Duration(seconds: 45);
+  bool _accepted = false;
+  bool _wasConnected = false;
+  Timer? _ringTimer, _clock, _dropTimer;
+  int _seconds = 0;
+
   @override
   void initState() {
     super.initState();
-    _session = CallSession(widget.backend);
+    CallScreen._open++;
+    _session = CallSession(widget.backend)..onConnection = _onConnection;
     _cameraOn = widget.video;
     if (widget.outgoing) {
       _startOutgoing();
     } else {
       _status = widget.video ? 'مكالمة فيديو واردة' : 'مكالمة صوتية واردة';
       _callId = widget.incomingCall?.id;
+      // منذ الرنين: إن أغلق المتصل قبل الرد تُغلق هذه الشاشة أيضًا.
+      _watchStatus();
+    }
+    _ringTimer = Timer(ringTimeout, () {
+      if (!mounted || _accepted) return;
+      widget.outgoing ? _hangUp(status: 'missed') : Navigator.pop(context);
+    });
+  }
+
+  void _onConnection(RTCPeerConnectionState state) {
+    if (!mounted || _ended) return;
+    switch (state) {
+      case RTCPeerConnectionState.RTCPeerConnectionStateConnected:
+        _dropTimer?.cancel();
+        _dropTimer = null;
+        _wasConnected = true;
+        _clock ??= Timer.periodic(const Duration(seconds: 1), (_) {
+          if (mounted) setState(() => _seconds++);
+        });
+        setState(() => _status = 'متصل');
+      case RTCPeerConnectionState.RTCPeerConnectionStateDisconnected:
+        // انقطاع مؤقت: ICE قد يستعيد المسار وحده.
+        setState(() => _status = 'انقطع الاتصال، جارٍ الاستعادة…');
+        _dropTimer ??= Timer(const Duration(seconds: 20), () {
+          if (mounted) _hangUp();
+        });
+      case RTCPeerConnectionState.RTCPeerConnectionStateFailed:
+        showCaveError(
+          context,
+          _wasConnected
+              ? 'انقطع الاتصال'
+              : 'تعذّر الاتصال المباشر بين الشبكتين',
+        );
+        _hangUp();
+      default:
+        break;
     }
   }
+
+  String get _statusLine => _clock == null || _status != 'متصل'
+      ? _status
+      : '${(_seconds ~/ 60).toString().padLeft(2, '0')}:'
+            '${(_seconds % 60).toString().padLeft(2, '0')}';
 
   Future<void> _startOutgoing() async {
     try {
       _callId = await _session.call(widget.other.id, video: widget.video);
+      if (!mounted) return;
       _watchStatus();
-      if (mounted) setState(() => _status = 'يرن عند ${widget.other.name}…');
+      setState(() => _status = 'يرن عند ${widget.other.name}…');
     } catch (e) {
       if (mounted) {
         showCaveError(context, e);
@@ -1289,58 +1452,72 @@ class _CallScreenState extends State<CallScreen> {
     final id = _callId;
     if (id == null) return;
     _callSub = widget.backend.callStream(id).listen((doc) {
-      if (!mounted || doc == null) return;
-      setState(() {
-        _status = switch (doc.status) {
-          'accepted' => 'متصل',
-          'rejected' => 'رفض المكالمة',
-          'ended' => 'انتهت المكالمة',
-          _ => _status,
-        };
-      });
-      if ((doc.status == 'rejected' || doc.status == 'ended') && !_ended) {
-        _ended = true;
-        Future.delayed(const Duration(seconds: 1), () {
-          if (mounted) Navigator.pop(context);
-        });
+      if (!mounted || doc == null || _ended) return;
+      if (doc.status == 'accepted' && !_accepted) {
+        _accepted = true;
+        setState(() => _status = 'جارٍ الاتصال…');
       }
-    });
+      final done = switch (doc.status) {
+        'rejected' => 'رُفضت المكالمة',
+        'ended' => 'انتهت المكالمة',
+        'missed' => 'لم يُرد على المكالمة',
+        _ => null,
+      };
+      if (done == null) return;
+      _ended = true;
+      setState(() => _status = done);
+      Future.delayed(const Duration(seconds: 1), () {
+        if (mounted) Navigator.pop(context);
+      });
+    }, onError: (Object _) {});
   }
 
   Future<void> _accept() async {
     final call = widget.incomingCall;
-    if (call == null) return;
+    if (call == null || _accepted) return;
+    _accepted = true;
+    setState(() => _status = 'جارٍ الاتصال…');
     try {
-      setState(() => _status = 'جارٍ الاتصال…');
       await _session.answer(call);
-      _watchStatus();
-      if (mounted) setState(() => _status = 'متصل');
     } catch (e) {
-      if (mounted) showCaveError(context, e);
+      if (!mounted || _ended) return;
+      showCaveError(context, e);
+      await _hangUp();
     }
   }
 
-  Future<void> _hangUp({bool reject = false}) async {
-    final id = _callId;
-    if (id != null) {
-      await widget.backend.updateCall(id, {
-        'status': reject ? 'rejected' : 'ended',
-        'endedAt': DateTime.now().millisecondsSinceEpoch,
-      });
-    }
+  Future<void> _hangUp({String status = 'ended'}) async {
+    if (_ended) return;
+    _ended = true;
+    _finishCall(status);
     if (mounted) Navigator.pop(context);
+  }
+
+  void _finishCall(String status) {
+    final id = _callId;
+    if (id == null) return;
+    // الطرف الآخر قد يكون أنهاها قبلنا؛ القواعد ترفض التعديل عندها ولا ضرر.
+    widget.backend
+        .updateCall(id, {'status': status, 'endedAt': nowMs()})
+        .catchError((Object _) {});
   }
 
   @override
   void dispose() {
+    // زر الرجوع ينهي المكالمة بدل أن تبقى مفتوحة عند الطرف الآخر.
+    if (!_ended && (widget.outgoing || _accepted)) _finishCall('ended');
+    _ringTimer?.cancel();
+    _clock?.cancel();
+    _dropTimer?.cancel();
     _callSub?.cancel();
     _session.dispose();
+    CallScreen._open--;
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final ringingIncoming = !widget.outgoing && _status.contains('واردة');
+    final ringingIncoming = !widget.outgoing && !_accepted && !_ended;
     return Scaffold(
       backgroundColor: CaveColors.primaryDark,
       body: Stack(
@@ -1394,7 +1571,7 @@ class _CallScreenState extends State<CallScreen> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  _status,
+                  _statusLine,
                   style: const TextStyle(
                     color: Color(0xFFCFE0F5),
                     fontSize: 15,
@@ -1411,7 +1588,7 @@ class _CallScreenState extends State<CallScreen> {
                               icon: LucideIcons.phoneOff,
                               color: CaveColors.danger,
                               label: 'رفض',
-                              onTap: () => _hangUp(reject: true),
+                              onTap: () => _hangUp(status: 'rejected'),
                             ),
                             const SizedBox(width: 34),
                             _CallButton(

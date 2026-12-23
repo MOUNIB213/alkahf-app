@@ -167,7 +167,7 @@ class LocalBackend implements CaveBackend {
   @override
   Future<void> setUserStatus(String userId, String status) async {}
   @override
-  Future<String> createInvite() async =>
+  Future<String> createInvite({int maxUses = 1, Duration? validFor}) async =>
       throw 'رموز الدعوة تعمل بعد ربط Firebase';
   @override
   Stream<List<Invite>> invites() => _watch(() => const []);
@@ -184,7 +184,7 @@ class LocalBackend implements CaveBackend {
   }
 
   @override
-  Stream<List<Post>> posts() => _watch(() {
+  Stream<List<Post>> posts({int limit = 20}) => _watch(() {
     final list = [..._posts]
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     return list;
@@ -316,7 +316,7 @@ class LocalBackend implements CaveBackend {
   Future<String> openConversation(String otherId) async =>
       throw 'الرسائل بين الأصدقاء تحتاج ربط Firebase';
   @override
-  Stream<List<Message>> messages(String conversationId) =>
+  Stream<List<Message>> messages(String conversationId, {int limit = 40}) =>
       _watch(() => const []);
   @override
   Future<void> sendMessage(
@@ -332,7 +332,10 @@ class LocalBackend implements CaveBackend {
     Message? replyTo,
   }) async => throw 'الرسائل بين الأصدقاء تحتاج ربط Firebase';
   @override
-  Future<void> markConversationRead(String conversationId) async {}
+  Future<void> markConversationRead(
+    String conversationId, {
+    List<Message> visible = const [],
+  }) async {}
 
   @override
   Stream<List<CaveNotification>> notifications() =>
@@ -435,4 +438,26 @@ class LocalBackend implements CaveBackend {
   Future<void> deleteMessage(String c, Message m) async {}
   @override
   Stream<List<CallDoc>> callHistory() => _watch(() => const []);
+
+  @override
+  Future<void> refreshAccount() async {}
+  @override
+  Future<void> redeemInvite(String code) async {}
+  @override
+  Stream<List<CaveUser>> allMembers() => users();
+  @override
+  Stream<List<AuditEntry>> auditLog() => _watch(() => const []);
+  @override
+  Future<String> contactEmail(String userId) async => '';
+  @override
+  Future<void> revokeInvite(String code) async {}
+  @override
+  Stream<List<Post>> savedPosts() =>
+      _watch(() => _posts.where((p) => p.savedBy.contains(_me?.id)).toList());
+  @override
+  Future<void> retryMessage(String conversationId, Message message) async {}
+  @override
+  void discardFailedMessage(String conversationId, String messageId) {}
+  @override
+  Future<int> purgeLegacyPrivateFields() async => 0;
 }

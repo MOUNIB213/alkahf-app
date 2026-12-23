@@ -4,6 +4,21 @@ on:
     branches: [main, dev]
   workflow_dispatch:
 jobs:
+  rules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+        working-directory: firebase_tests
+      - run: npm test
+        working-directory: firebase_tests
   build:
     runs-on: ubuntu-latest
     steps:
@@ -18,7 +33,20 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
       - run: flutter test
+      # اختياري: مفتاح توقيع ثابت من أسرار المستودع (انظر SETUP.md).
+      - name: Prepare signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.CAVE_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/cave.jks"
+            echo "CAVE_KEYSTORE_PATH=$RUNNER_TEMP/cave.jks" >> "$GITHUB_ENV"
+          fi
       - run: flutter build apk --release
+        env:
+          CAVE_KEYSTORE_PASSWORD: ${{ secrets.CAVE_KEYSTORE_PASSWORD }}
+          CAVE_KEY_ALIAS: ${{ secrets.CAVE_KEY_ALIAS }}
+          CAVE_KEY_PASSWORD: ${{ secrets.CAVE_KEY_PASSWORD }}
       - uses: actions/upload-artifact@v4
         with:
           name: Alkahf-APK

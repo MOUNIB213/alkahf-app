@@ -1,0 +1,100 @@
+{
+  "message": {
+    "senderId": "ali",
+    "senderName": "ali",
+    "text": "hi",
+    "imageB64": null,
+    "kind": "text",
+    "mediaB64": null,
+    "fileName": "",
+    "durationMs": 0,
+    "lat": null,
+    "lng": null,
+    "replyToId": null,
+    "replyText": "",
+    "reactions": {},
+    "readBy": [
+      "ali"
+    ],
+    "editedAt": 0,
+    "deleted": false,
+    "createdAt": 1
+  },
+  "post": {
+    "authorId": "ali",
+    "authorName": "ali",
+    "authorAvatarB64": null,
+    "text": "hi",
+    "imageB64": null,
+    "likes": [],
+    "savedBy": [],
+    "mentions": [],
+    "videoB64": null,
+    "commentCount": 0,
+    "createdAt": 1
+  },
+  "comment": {
+    "authorId": "ali",
+    "authorName": "ali",
+    "authorAvatarB64": null,
+    "text": "hi",
+    "parentId": null,
+    "createdAt": 1
+  },
+  "story": {
+    "authorId": "ali",
+    "authorName": "ali",
+    "authorAvatarB64": null,
+    "imageB64": null,
+    "caption": "",
+    "viewers": [],
+    "createdAt": 1
+  },
+  "direct": {
+    "members": [
+      "ali",
+      "boss"
+    ],
+    "lastText": "",
+    "lastAt": 1,
+    "unread": {
+      "ali": 0,
+      "boss": 0
+    },
+    "title": "",
+    "avatarB64": null,
+    "isGroup": false,
+    "adminIds": [],
+    "typing": {},
+    "mutedBy": []
+  },
+  "group": {
+    "members": [
+      "ali",
+      "sara"
+    ],
+    "lastText": "",
+    "lastAt": 1,
+    "unread": {
+      "ali": 0,
+      "sara": 0
+    },
+    "title": "g",
+    "avatarB64": null,
+    "isGroup": true,
+    "adminIds": [
+      "ali"
+    ],
+    "typing": {},
+    "mutedBy": []
+  },
+  "notification": {
+    "toId": "sara",
+    "fromId": "ali",
+    "fromName": "ali",
+    "kind": "message",
+    "text": "hi",
+    "read": false,
+    "createdAt": 1
+  }
+}

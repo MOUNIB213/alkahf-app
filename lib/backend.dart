@@ -21,6 +21,10 @@ abstract class CaveBackend {
   Future<void> signOutAllDevices();
   Future<void> resetPassword(String email);
   Future<void> resendEmailVerification();
+
+  /// بعد تأكيد البريد: يحدّث رمز الدخول ويعيد فحص صلاحية المالك.
+  Future<void> refreshAccount();
+  Future<void> redeemInvite(String code);
   Future<void> touchPresence();
   Future<void> setHidePresence(bool hide);
   Future<void> toggleBlock(String userId);
@@ -30,11 +34,17 @@ abstract class CaveBackend {
   Stream<List<CaveUser>> users();
   Stream<List<CaveUser>> pendingUsers();
   Future<void> setUserStatus(String userId, String status);
-  Future<String> createInvite();
+  Stream<List<CaveUser>> allMembers();
+  Stream<List<AuditEntry>> auditLog();
+  Future<String> contactEmail(String userId);
+  Future<int> purgeLegacyPrivateFields();
+  Future<String> createInvite({int maxUses = 1, Duration? validFor});
+  Future<void> revokeInvite(String code);
   Stream<List<Invite>> invites();
   Future<void> updateProfile({String? name, String? bio, String? avatarB64});
 
-  Stream<List<Post>> posts();
+  Stream<List<Post>> posts({int limit = 20});
+  Stream<List<Post>> savedPosts();
   Future<void> createPost(String text, {String? imageB64, String? videoB64});
   Future<void> toggleSavePost(Post post);
   Future<void> deletePost(String postId);
@@ -48,7 +58,7 @@ abstract class CaveBackend {
 
   Stream<List<Conversation>> conversations();
   Future<String> openConversation(String otherId);
-  Stream<List<Message>> messages(String conversationId);
+  Stream<List<Message>> messages(String conversationId, {int limit = 40});
   Future<String> createGroup(String title, List<String> memberIds);
   Future<void> setTyping(String conversationId, bool typing);
   Future<void> sendMessage(
@@ -63,6 +73,10 @@ abstract class CaveBackend {
     double? lng,
     Message? replyTo,
   });
+
+  /// رسالة رفضها الخادم: أعد إرسالها بالمعرّف نفسه أو احذفها من الجهاز.
+  Future<void> retryMessage(String conversationId, Message message);
+  void discardFailedMessage(String conversationId, String messageId);
   Future<void> reactMessage(
     String conversationId,
     Message message,
@@ -70,7 +84,10 @@ abstract class CaveBackend {
   );
   Future<void> editMessage(String conversationId, Message message, String text);
   Future<void> deleteMessage(String conversationId, Message message);
-  Future<void> markConversationRead(String conversationId);
+  Future<void> markConversationRead(
+    String conversationId, {
+    List<Message> visible = const [],
+  });
 
   Stream<List<CaveNotification>> notifications();
   Future<void> markNotificationsRead();

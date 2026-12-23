@@ -20,6 +20,7 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   bool _muteNotif = false;
+  late bool _hidePresence = widget.me.hidePresence;
   @override
   void initState() {
     super.initState();
@@ -91,11 +92,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           SwitchListTile(
             title: const Text('إخفاء حالة الاتصال وآخر ظهور'),
-            value: widget.me.hidePresence,
+            value: _hidePresence,
             onChanged: (x) async {
               try {
                 await widget.backend.setHidePresence(x);
-                if (mounted) setState(() {});
+                if (mounted) setState(() => _hidePresence = x);
               } catch (e) {
                 if (mounted) showCaveError(context, e);
               }
@@ -152,13 +153,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ],
                 ),
               );
-              if (ok == true) await widget.backend.signOutAllDevices();
+              if (ok != true) return;
+              try {
+                await widget.backend.signOutAllDevices();
+              } catch (e) {
+                if (context.mounted) showCaveError(context, e);
+              }
             },
           ),
         ],
       ),
     );
   }
+}
+
+String callStatusLabel(CallDoc c) {
+  final d = c.duration;
+  if (d != null) {
+    return '${d.inMinutes.toString().padLeft(2, '0')}:'
+        '${(d.inSeconds % 60).toString().padLeft(2, '0')}';
+  }
+  return switch (c.status) {
+    'rejected' => 'مرفوضة',
+    'missed' => 'لم يُرد عليها',
+    'accepted' => 'قُبلت',
+    'ringing' => 'لم تكتمل',
+    _ => c.acceptedAt > 0 ? 'انتهت' : 'أُلغيت',
+  };
 }
 
 /// سجل المكالمات + بدء مكالمة من الأصدقاء.
@@ -209,7 +230,7 @@ class CallsScreen extends StatelessWidget {
                           style: const TextStyle(fontWeight: FontWeight.w800),
                         ),
                         subtitle: Text(
-                          '${c.video ? 'فيديو' : 'صوتية'} • ${c.status} • ${timeAgo(c.createdAt)}',
+                          '${c.video ? 'فيديو' : 'صوتية'} • ${callStatusLabel(c)} • ${timeAgo(c.createdAt)}',
                         ),
                         trailing: Icon(
                           outgoing
@@ -239,7 +260,7 @@ class SavedPostsScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('المحفوظة')),
       body: StreamBuilder<List<Post>>(
-        stream: backend.posts(),
+        stream: backend.savedPosts(),
         builder: (context, snap) {
           final saved = (snap.data ?? [])
               .where((p) => p.savedBy.contains(me.id))
