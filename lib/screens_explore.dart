@@ -7,6 +7,8 @@ import 'models.dart';
 import 'screens_chat.dart';
 import 'screens_extra.dart';
 import 'screens_home.dart';
+import 'screens_posts.dart';
+import 'screens_stories.dart';
 import 'theme.dart';
 import 'ui.dart';
 
@@ -206,28 +208,29 @@ class StoriesScreen extends StatelessWidget {
   final CaveBackend backend;
   final CaveUser me;
 
-  Future<void> _addStory(BuildContext context) async {
-    try {
-      final b64 = await pickImageB64();
-      if (b64 == null || !context.mounted) return;
-      await backend.addStory(imageB64: b64);
-      if (context.mounted) showCaveOk(context, 'نُشرت قصتك، تختفي بعد 24 ساعة');
-    } catch (e) {
-      if (context.mounted) showCaveError(context, e);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         title: const Text('القصص'),
-        actions: [CaveHeaderActions(backend: backend, me: me)],
+        actions: [
+          IconButton(
+            tooltip: 'أرشيف قصصي',
+            icon: const Icon(LucideIcons.archive),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => StoryArchiveScreen(backend: backend, me: me),
+              ),
+            ),
+          ),
+          CaveHeaderActions(backend: backend, me: me),
+        ],
       ),
       floatingActionButton: FloatingActionButton.extended(
         backgroundColor: CaveColors.navy,
         foregroundColor: Colors.white,
-        onPressed: () => _addStory(context),
+        onPressed: () => openStoryComposer(context, backend),
         icon: const Icon(LucideIcons.plus),
         label: const Text('قصتي'),
       ),
@@ -235,7 +238,7 @@ class StoriesScreen extends StatelessWidget {
         stream: backend.stories(),
         builder: (context, snap) {
           if (snap.hasError) return CaveErrorState(message: '${snap.error}');
-          final stories = snap.data ?? [];
+          final stories = groupStories(snap.data ?? const [], me);
           if (snap.connectionState == ConnectionState.waiting &&
               stories.isEmpty) {
             return const CaveLoading(label: 'جارٍ تحميل القصص…');
@@ -257,26 +260,17 @@ class StoriesScreen extends StatelessWidget {
             ),
             itemCount: stories.length,
             itemBuilder: (context, i) {
-              final story = stories[i];
-              final bytes = b64Bytes(story.imageB64);
+              final group = stories[i];
+              final story = group.last;
               return InkWell(
                 borderRadius: BorderRadius.circular(22),
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) =>
-                        StoryViewer(story: story, backend: backend, me: me),
-                  ),
-                ),
+                onTap: () => openStories(context, backend, me, group),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(22),
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      if (bytes != null)
-                        Image.memory(bytes, fit: BoxFit.cover)
-                      else
-                        const ColoredBox(color: CaveColors.navy),
+                      StoryCover(story: story),
                       const DecoratedBox(
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
@@ -310,21 +304,13 @@ class StoriesScreen extends StatelessWidget {
                                 ),
                               ),
                             ),
-                            if (story.authorId == me.id)
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Icon(
-                                    LucideIcons.eye,
-                                    color: Colors.white,
-                                    size: 16,
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    '${story.viewers.length}',
-                                    style: const TextStyle(color: Colors.white),
-                                  ),
-                                ],
+                            if (group.length > 1)
+                              Text(
+                                '${group.length}',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w800,
+                                ),
                               ),
                           ],
                         ),

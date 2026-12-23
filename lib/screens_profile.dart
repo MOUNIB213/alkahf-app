@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'backend.dart';
 import 'models.dart';
+import 'pickers.dart';
 import 'screens_chat.dart';
 import 'screens_extra.dart';
 import 'screens_nearby.dart';
@@ -419,7 +420,7 @@ class _AdminScreenState extends State<AdminScreen> {
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 4,
+      length: 5,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('إدارة الدائرة'),
@@ -428,19 +429,20 @@ class _AdminScreenState extends State<AdminScreen> {
             tabs: [
               Tab(text: 'الطلبات'),
               Tab(text: 'الأعضاء'),
+              Tab(text: 'البلاغات'),
               Tab(text: 'الدعوات'),
               Tab(text: 'السجل'),
             ],
           ),
         ),
         body: TabBarView(
-          children: [_requests(), _members(), _invites(), _audit()],
+          children: [_requests(), _members(), _reports(), _invites(), _audit()],
         ),
       ),
     );
   }
 
-  /// حالات التحميل والخطأ والفراغ موحّدة للتبويبات الأربعة.
+  /// حالات التحميل والخطأ والفراغ موحّدة لكل التبويبات.
   Widget _list<T>(
     Stream<List<T>> stream, {
     required String empty,
@@ -471,9 +473,111 @@ class _AdminScreenState extends State<AdminScreen> {
     },
   );
 
+  late final _counts = backend.adminCounts();
+
+  /// أعداد حقيقية من الخادم. القصص والمجموعات خاصة بأصحابها فلا يعدّها المدير.
+  Widget _counters() => FutureBuilder<Map<String, int>>(
+    future: _counts,
+    builder: (context, snap) => Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: snap.hasError
+          ? const Text('تعذّر جلب الأعداد')
+          : Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final e in (snap.data ?? const <String, int>{}).entries)
+                  Chip(label: Text('${e.key}: ${e.value}')),
+              ],
+            ),
+    ),
+  );
+
+  Future<void> _closeReport(Report r, bool remove) async {
+    final ok = await confirmCave(
+      context,
+      remove ? 'حذف المحتوى المبلّغ عنه؟' : 'إغلاق البلاغ دون حذف؟',
+      body: 'يُسجَّل القرار باسمك في سجل الإدارة.',
+      danger: remove,
+    );
+    if (!ok) return;
+    try {
+      await backend.closeReport(r, removeContent: remove);
+      if (mounted) showCaveOk(context, 'أُغلق البلاغ');
+    } catch (e) {
+      if (mounted) showCaveError(context, e);
+    }
+  }
+
+  /// الرسائل لا يقرؤها المدير ولا يحذفها: الإجراء على العضو من تبويب الأعضاء.
+  Widget _reports() => _list<Report>(
+    backend.openReports(),
+    empty: 'لا بلاغات مفتوحة',
+    item: (r) => Padding(
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${Report.kinds[r.kind] ?? r.kind} • ${r.targetAuthorName}',
+            style: const TextStyle(fontWeight: FontWeight.w800),
+          ),
+          Text(
+            '${Report.reasons[r.reason] ?? r.reason} • '
+            'أبلغ ${r.reporterName} ${timeAgo(r.at)}',
+            style: const TextStyle(color: CaveColors.muted, fontSize: 13),
+          ),
+          if (r.note.isNotEmpty) Text('التوضيح: ${r.note}'),
+          if (r.excerpt.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            const Text(
+              'النص كما أرسله المبلّغ (لم يتحقق منه الخادم):',
+              style: TextStyle(color: CaveColors.muted, fontSize: 12),
+            ),
+            Text('«${r.excerpt}»'),
+          ],
+          OverflowBar(
+            children: [
+              TextButton(
+                onPressed: () => _closeReport(r, false),
+                child: const Text('إغلاق دون حذف'),
+              ),
+              if (const ['post', 'comment', 'story'].contains(r.kind))
+                TextButton(
+                  style: TextButton.styleFrom(
+                    foregroundColor: CaveColors.danger,
+                  ),
+                  onPressed: () => _closeReport(r, true),
+                  child: const Text('حذف المحتوى'),
+                ),
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Future<void> _revokeSessions(CaveUser user) async {
+    final ok = await confirmCave(
+      context,
+      'إنهاء كل جلسات ${user.name}؟',
+      body: 'يُطلب منه تسجيل الدخول من جديد على كل أجهزته.',
+      action: 'إنهاء الجلسات',
+      danger: true,
+    );
+    if (!ok) return;
+    try {
+      await backend.revokeSessions(user);
+      if (mounted) showCaveOk(context, 'أُنهيت جلسات ${user.name}');
+    } catch (e) {
+      if (mounted) showCaveError(context, e);
+    }
+  }
+
   Widget _requests() => _list<CaveUser>(
     backend.pendingUsers(),
     empty: 'لا طلبات معلقة',
+    header: _counters(),
     item: (user) => ListTile(
       leading: CaveAvatar(name: user.name, avatarB64: user.avatarB64),
       title: Text(
@@ -527,7 +631,9 @@ class _AdminScreenState extends State<AdminScreen> {
           ? null
           : PopupMenuButton<String>(
               tooltip: 'تغيير الحالة',
-              onSelected: (status) => _setStatus(user, status),
+              onSelected: (action) => action == 'revoke'
+                  ? _revokeSessions(user)
+                  : _setStatus(user, action),
               itemBuilder: (_) => [
                 for (final (status, label) in const [
                   ('approved', 'اعتماد / إعادة تفعيل'),
@@ -536,6 +642,10 @@ class _AdminScreenState extends State<AdminScreen> {
                 ])
                   if (status != user.status)
                     PopupMenuItem(value: status, child: Text(label)),
+                const PopupMenuItem(
+                  value: 'revoke',
+                  child: Text('إنهاء كل جلساته'),
+                ),
               ],
             ),
     ),
@@ -655,10 +765,14 @@ class _AdminScreenState extends State<AdminScreen> {
     empty: 'لا قرارات مسجّلة بعد',
     item: (e) => ListTile(
       leading: const Icon(LucideIcons.shieldCheck, color: CaveColors.primary),
-      title: Text(
-        '${e.targetName}: ${_statusLabels[e.fromStatus] ?? e.fromStatus}'
-        ' ← ${_statusLabels[e.toStatus] ?? e.toStatus}',
-      ),
+      title: Text(switch (e.action) {
+        'report_removed' => 'بلاغ عن ${e.targetName}: حُذف المحتوى',
+        'report_dismissed' => 'بلاغ عن ${e.targetName}: أُغلق دون حذف',
+        'revoke_sessions' => '${e.targetName}: أُنهيت جلساته',
+        _ =>
+          '${e.targetName}: ${_statusLabels[e.fromStatus] ?? e.fromStatus}'
+              ' ← ${_statusLabels[e.toStatus] ?? e.toStatus}',
+      }),
       subtitle: Text('${e.actorName} • ${timeAgo(e.at)}'),
     ),
   );

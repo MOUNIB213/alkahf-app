@@ -140,15 +140,23 @@ ThemeData caveTheme({bool dark = false}) {
     listTileTheme: ListTileThemeData(
       iconColor: CaveColors.primary,
       textColor: ink,
-      subtitleTextStyle: TextStyle(color: muted, fontSize: 13),
+      subtitleTextStyle: TextStyle(
+        fontFamily: 'Tajawal',
+        color: muted,
+        fontSize: 13,
+      ),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       minTileHeight: 56,
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: surface2,
-      labelStyle: TextStyle(color: ink, fontWeight: FontWeight.w600),
-      hintStyle: TextStyle(color: muted),
+      labelStyle: TextStyle(
+        fontFamily: 'Tajawal',
+        color: ink,
+        fontWeight: FontWeight.w600,
+      ),
+      hintStyle: TextStyle(fontFamily: 'Tajawal', color: muted),
       prefixIconColor: muted,
       suffixIconColor: muted,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
@@ -209,7 +217,11 @@ ThemeData caveTheme({bool dark = false}) {
       backgroundColor: surface,
       selectedColor: CaveColors.blueSoft,
       side: BorderSide(color: line),
-      labelStyle: TextStyle(color: ink, fontWeight: FontWeight.w600),
+      labelStyle: TextStyle(
+        fontFamily: 'Tajawal',
+        color: ink,
+        fontWeight: FontWeight.w600,
+      ),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(CaveSpace.radiusPill),
       ),

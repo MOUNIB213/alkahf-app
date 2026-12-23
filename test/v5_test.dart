@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:alkahf/firebase_backend.dart';
 import 'package:alkahf/local_backend.dart';
 import 'package:alkahf/main.dart';
 import 'package:alkahf/models.dart';
@@ -215,6 +216,17 @@ void main() {
           text: 'hi',
           createdAt: 1,
         ).toMap(),
+        'privatePost': const Post(
+          id: '',
+          authorId: 'ali',
+          authorName: 'ali',
+          text: 'hi',
+          audience: PostAudience.close,
+          visibleTo: ['ali', 'boss'],
+          createdAt: 1700000000000,
+        ).toMap(),
+        // المعرّف كما يولّده التطبيق؛ القواعد تتحقق من مطابقته للوقت.
+        'contentId': FirebaseBackend.contentIdAt(1700000000000, 'Abc123xyz'),
         'comment': const CaveComment(
           id: '',
           authorId: 'ali',
@@ -226,7 +238,8 @@ void main() {
           id: '',
           authorId: 'ali',
           authorName: 'ali',
-          createdAt: 1,
+          visibleTo: ['ali', 'boss'],
+          createdAt: 1700000000000,
         ).toMap(),
         'direct': const Conversation(
           id: '',

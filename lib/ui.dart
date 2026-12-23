@@ -47,6 +47,27 @@ Future<String?> pickImageB64({bool camera = false}) async {
   return base64Encode(bytes);
 }
 
+/// عدة صور مضغوطة. حد الوثيقة لكل صورة على حدة: كل صورة في وثيقتها.
+Future<List<String>> pickImagesB64(int limit) async {
+  if (limit == 1) return [?await pickImageB64()];
+  final files = await ImagePicker().pickMultiImage(
+    maxWidth: 1080,
+    maxHeight: 1080,
+    imageQuality: 68,
+    limit: limit,
+  );
+  final out = <String>[];
+  // بعض أجهزة أندرويد تتجاهل limit.
+  for (final file in files.take(limit)) {
+    final bytes = await file.readAsBytes();
+    if (bytes.length > 480000) {
+      throw 'إحدى الصور كبيرة جدًا حتى بعد الضغط، اختر صورة أصغر';
+    }
+    out.add(base64Encode(bytes));
+  }
+  return out;
+}
+
 class CaveAvatar extends StatelessWidget {
   const CaveAvatar({
     super.key,
@@ -113,6 +134,14 @@ String timeAgo(int ms) {
   if (hours < 24) return 'قبل $hours س';
   return 'قبل ${hours ~/ 24} يوم';
 }
+
+String membersLabel(int n) => switch (n) {
+  0 => '…',
+  1 => 'عضو واحد',
+  2 => 'عضوان',
+  <= 10 => '$n أعضاء',
+  _ => '$n عضوًا',
+};
 
 void showCaveError(BuildContext context, Object error) {
   final msg = error.toString().replaceFirst('Exception: ', '');

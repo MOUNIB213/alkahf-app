@@ -12,6 +12,7 @@
     "lng": null,
     "replyToId": null,
     "replyText": "",
+    "sharedPostId": null,
     "reactions": {},
     "readBy": [
       "ali"
@@ -31,8 +32,32 @@
     "mentions": [],
     "videoB64": null,
     "commentCount": 0,
-    "createdAt": 1
+    "createdAt": 1,
+    "reactions": {},
+    "imageCount": 0,
+    "audience": "all"
   },
+  "privatePost": {
+    "authorId": "ali",
+    "authorName": "ali",
+    "authorAvatarB64": null,
+    "text": "hi",
+    "imageB64": null,
+    "likes": [],
+    "savedBy": [],
+    "mentions": [],
+    "videoB64": null,
+    "commentCount": 0,
+    "createdAt": 1700000000000,
+    "reactions": {},
+    "imageCount": 0,
+    "audience": "close",
+    "visibleTo": [
+      "ali",
+      "boss"
+    ]
+  },
+  "contentId": "8299999999999Abc123xyz",
   "comment": {
     "authorId": "ali",
     "authorName": "ali",
@@ -47,8 +72,13 @@
     "authorAvatarB64": null,
     "imageB64": null,
     "caption": "",
+    "background": 0,
     "viewers": [],
-    "createdAt": 1
+    "visibleTo": [
+      "ali",
+      "boss"
+    ],
+    "createdAt": 1700000000000
   },
   "direct": {
     "members": [

@@ -17,6 +17,9 @@ import 'call_service.dart';
 import 'models.dart';
 import 'screens_extra.dart';
 import 'theme.dart';
+import 'pickers.dart';
+import 'screens_group.dart';
+import 'screens_posts.dart';
 import 'ui.dart';
 
 /// قائمة المحادثات لحظيًا مع عدّاد غير المقروء وحالة الاتصال.
@@ -24,6 +27,33 @@ class MessagesScreen extends StatelessWidget {
   const MessagesScreen({super.key, required this.backend, required this.me});
   final CaveBackend backend;
   final CaveUser me;
+
+  Future<void> _join(BuildContext context) async {
+    final code = await showDialog<String>(
+      context: context,
+      builder: (_) => const _JoinDialog(),
+    );
+    if (code == null || !context.mounted) return;
+    try {
+      final id = await backend.joinGroup(code);
+      if (!context.mounted) return;
+      await Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => ChatScreen(
+            backend: backend,
+            me: me,
+            // العنوان والصورة يأتيان من المحادثة نفسها فور وصولها.
+            other: CaveUser(id: id, name: 'مجموعة', email: ''),
+            conversationId: id,
+            isGroup: true,
+          ),
+        ),
+      );
+    } catch (e) {
+      if (context.mounted) showCaveError(context, e);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -53,6 +83,11 @@ class MessagesScreen extends StatelessWidget {
           ),
           IconButton(
             icon: const Icon(LucideIcons.userPlus),
+            tooltip: 'انضمام إلى مجموعة برمز',
+            onPressed: () => _join(context),
+          ),
+          IconButton(
+            icon: const Icon(LucideIcons.messageCirclePlus),
             tooltip: 'مجموعة جديدة',
             onPressed: () => Navigator.push(
               context,
@@ -127,6 +162,13 @@ class MessagesScreen extends StatelessWidget {
                         trailing: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
+                            if (conv.mutedBy.contains(me.id))
+                              const Icon(
+                                LucideIcons.bellOff,
+                                size: 14,
+                                color: CaveColors.muted,
+                                semanticLabel: 'مكتومة',
+                              ),
                             Text(
                               timeAgo(conv.lastAt),
                               style: const TextStyle(
@@ -192,9 +234,52 @@ class MessagesScreen extends StatelessWidget {
 String messageStateLabel(MessageState s) => switch (s) {
   MessageState.sending => 'جارٍ الإرسال…',
   MessageState.sent => 'أُرسلت ✓',
+  MessageState.delivered => 'وصلت ✓✓',
   MessageState.read => 'قُرئت ✓✓',
   MessageState.failed => 'فشل الإرسال — اضغط للمحاولة',
 };
+
+class _JoinDialog extends StatefulWidget {
+  const _JoinDialog();
+  @override
+  State<_JoinDialog> createState() => _JoinDialogState();
+}
+
+class _JoinDialogState extends State<_JoinDialog> {
+  final _code = TextEditingController();
+  @override
+  void dispose() {
+    _code.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('الانضمام إلى مجموعة'),
+    content: TextField(
+      controller: _code,
+      autofocus: true,
+      textDirection: TextDirection.ltr,
+      decoration: const InputDecoration(hintText: 'الصق رمز المجموعة'),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('إلغاء'),
+      ),
+      FilledButton(
+        onPressed: () => Navigator.pop(context, _code.text),
+        child: const Text('انضم'),
+      ),
+    ],
+  );
+}
+
+/// «وصلت»: مرسلة لم تُقرأ بعد، لكن تطبيق الطرف الآخر استلمها.
+MessageState deliveryState(Message m, Conversation? conv) =>
+    m.state == MessageState.sent && (conv?.deliveredToAll(m) ?? false)
+    ? MessageState.delivered
+    : m.state;
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({
@@ -226,6 +311,9 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   void initState() {
     super.initState();
+    _convSub = widget.backend.conversations().listen((all) {
+      _conv.value = all.where((c) => c.id == widget.conversationId).firstOrNull;
+    }, onError: (Object _) {});
     _scroll.addListener(_onScroll);
     _playerDone = _player.onPlayerComplete.listen((_) {
       if (mounted) setState(() => _playingId = null);
@@ -235,6 +323,14 @@ class _ChatScreenState extends State<ChatScreen> {
   static const _page = 40;
   int _limit = _page;
   int _loaded = 0;
+  Set<String> _loadedIds = const {};
+
+  /// المحادثة الحية: العنوان والتثبيت والوصول والكتابة، دون إعادة بناء الرسائل.
+  final _conv = ValueNotifier<Conversation?>(null);
+  StreamSubscription<List<Conversation>>? _convSub;
+  final _jumpKey = GlobalKey();
+  String? _highlight;
+  int _pinIndex = 0;
   String? _lastRead;
   DateTime _lastTyping = DateTime(0);
   final _player = AudioPlayer();
@@ -247,6 +343,111 @@ class _ChatScreenState extends State<ChatScreen> {
       setState(() => _limit += _page);
     }
   }
+
+  /// أبعد ما يُبحث فيه: الصور داخل الرسائل، فتحميل أكثر يرهق الهاتف والحصة.
+  static const _searchDepth = 300;
+
+  /// يحمّل الأقدم حتى تظهر الرسالة، ثم يمرّر إليها ويميّزها.
+  Future<void> _jumpTo(String id) async {
+    while (!_loadedIds.contains(id)) {
+      if (_loaded < _limit || _limit >= _searchDepth) {
+        showCaveError(context, 'الرسالة أقدم من آخر $_searchDepth رسالة');
+        return;
+      }
+      setState(() => _limit += _page);
+      final before = _loaded;
+      for (var i = 0; i < 50 && _loaded == before; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        if (!mounted) return;
+      }
+      if (_loaded == before) break;
+    }
+    if (!_scroll.hasClients) return;
+    _scroll.jumpTo(0);
+    setState(() => _highlight = id);
+    while (mounted) {
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted || !_scroll.hasClients) return;
+      final target = _jumpKey.currentContext;
+      if (target != null && target.mounted) {
+        await Scrollable.ensureVisible(target, alignment: .5);
+        break;
+      }
+      final p = _scroll.position;
+      if (p.extentAfter <= 0) break;
+      _scroll.jumpTo(
+        (p.pixels + p.viewportDimension * .8).clamp(0, p.maxScrollExtent),
+      );
+    }
+    await Future<void>.delayed(const Duration(seconds: 2));
+    if (mounted && _highlight == id) setState(() => _highlight = null);
+  }
+
+  Future<void> _search() async {
+    final id = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ChatSearchScreen(
+          backend: widget.backend,
+          conversationId: widget.conversationId,
+          depth: _searchDepth,
+        ),
+      ),
+    );
+    if (id != null && mounted) await _jumpTo(id);
+  }
+
+  Widget _pinnedBar() => ValueListenableBuilder<Conversation?>(
+    valueListenable: _conv,
+    builder: (context, conv, _) {
+      final pins = conv?.pinnedIds ?? const <String>[];
+      if (pins.isEmpty) return const SizedBox.shrink();
+      // الأحدث تثبيتًا أولًا، وكل لمسة تنتقل إلى التي قبلها.
+      final id = pins[pins.length - 1 - _pinIndex % pins.length];
+      return StreamBuilder<Message?>(
+        key: ValueKey(id),
+        stream: widget.backend.message(widget.conversationId, id),
+        builder: (context, snap) => ListTile(
+          dense: true,
+          tileColor: CaveColors.primary.withValues(alpha: .08),
+          leading: const Icon(
+            LucideIcons.pin,
+            size: 18,
+            color: CaveColors.primary,
+          ),
+          title: Text(
+            snap.data == null ? 'رسالة مثبتة' : messagePreview(snap.data!),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          trailing: pins.length > 1
+              ? Text('${_pinIndex % pins.length + 1}/${pins.length}')
+              : null,
+          onTap: () async {
+            await _jumpTo(id);
+            if (mounted) setState(() => _pinIndex++);
+          },
+        ),
+      );
+    },
+  );
+
+  void _openInfo() => Navigator.push(
+    context,
+    MaterialPageRoute<void>(
+      builder: (_) => widget.isGroup
+          ? GroupInfoScreen(
+              backend: widget.backend,
+              me: widget.me,
+              conversationId: widget.conversationId,
+            )
+          : FriendProfileScreen(
+              backend: widget.backend,
+              me: widget.me,
+              friend: widget.other,
+            ),
+    ),
+  );
 
   void _markRead(List<Message> messages) {
     final last = messages.where((m) => m.senderId != widget.me.id).lastOrNull;
@@ -336,6 +537,8 @@ class _ChatScreenState extends State<ChatScreen> {
 
   @override
   void dispose() {
+    _convSub?.cancel();
+    _conv.dispose();
     _controller.dispose();
     _scroll.dispose();
     _playerDone?.cancel();
@@ -389,6 +592,10 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Future<void> _messageMenu(Message m, bool mine) async {
     if (m.failed) return _failedMenu(m);
+    final conv = _conv.value;
+    final groupAdmin =
+        widget.isGroup && (conv?.adminIds.contains(widget.me.id) ?? false);
+    final pinned = conv?.pinnedIds.contains(m.id) ?? false;
     final action = await showModalBottomSheet<String>(
       context: context,
       builder: (_) => SafeArea(
@@ -398,7 +605,7 @@ class _ChatScreenState extends State<ChatScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
-                for (final e in ['❤️', '😂', '👍', '😮', '😢'])
+                for (final e in caveReactions)
                   IconButton(
                     icon: Text(e, style: const TextStyle(fontSize: 24)),
                     onPressed: () => Navigator.pop(context, 'react:$e'),
@@ -416,7 +623,21 @@ class _ChatScreenState extends State<ChatScreen> {
                 title: const Text('تعديل'),
                 onTap: () => Navigator.pop(context, 'edit'),
               ),
-            if (mine && !m.deleted)
+            if (conv != null &&
+                (!widget.isGroup || groupAdmin) &&
+                (pinned || !m.deleted))
+              ListTile(
+                leading: Icon(pinned ? LucideIcons.pinOff : LucideIcons.pin),
+                title: Text(pinned ? 'إلغاء التثبيت' : 'تثبيت'),
+                onTap: () => Navigator.pop(context, 'pin'),
+              ),
+            if (!mine && !m.deleted)
+              ListTile(
+                leading: const Icon(LucideIcons.flag),
+                title: const Text('إبلاغ'),
+                onTap: () => Navigator.pop(context, 'report'),
+              ),
+            if ((mine || groupAdmin) && !m.deleted)
               ListTile(
                 leading: const Icon(
                   LucideIcons.trash2,
@@ -439,6 +660,19 @@ class _ChatScreenState extends State<ChatScreen> {
         );
       } else if (action == 'reply') {
         setState(() => _replyTo = m);
+      } else if (action == 'pin') {
+        await widget.backend.togglePinMessage(conv!, m);
+      } else if (action == 'report') {
+        await showReportSheet(
+          context,
+          widget.backend,
+          kind: 'message',
+          targetId: m.id,
+          targetPath: 'conversations/${widget.conversationId}/messages/${m.id}',
+          authorId: m.senderId,
+          authorName: widget.isGroup ? m.senderName : widget.other.name,
+          excerpt: messagePreview(m),
+        );
       } else if (action == 'delete') {
         await widget.backend.deleteMessage(widget.conversationId, m);
       } else if (action == 'edit') {
@@ -487,61 +721,85 @@ class _ChatScreenState extends State<ChatScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Row(
-          children: [
-            CaveAvatar(
-              name: widget.other.name,
-              avatarB64: widget.other.avatarB64,
-              radius: 19,
-              online: widget.other.isOnline,
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+        titleSpacing: 0,
+        title: ValueListenableBuilder<Conversation?>(
+          valueListenable: _conv,
+          builder: (context, conv, _) {
+            final name = widget.isGroup && (conv?.title.isNotEmpty ?? false)
+                ? conv!.title
+                : widget.other.name;
+            return InkWell(
+              onTap: _openInfo,
+              child: Row(
                 children: [
-                  Text(
-                    widget.other.name,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w800,
+                  CaveAvatar(
+                    name: name,
+                    avatarB64: widget.isGroup
+                        ? conv?.avatarB64
+                        : widget.other.avatarB64,
+                    radius: 19,
+                    online: widget.other.isOnline,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          name,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        Text(
+                          widget.isGroup
+                              ? membersLabel(conv?.members.length ?? 0)
+                              : widget.other.isOnline
+                              ? 'متصل الآن'
+                              : 'غير متصل',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: !widget.isGroup && widget.other.isOnline
+                                ? CaveColors.confirm
+                                : CaveColors.muted,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  if (!widget.isGroup)
-                    Text(
-                      widget.other.isOnline ? 'متصل الآن' : 'غير متصل',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: widget.other.isOnline
-                            ? CaveColors.confirm
-                            : CaveColors.muted,
-                      ),
-                    ),
                 ],
               ),
-            ),
-          ],
+            );
+          },
         ),
         // المكالمة فردية فقط؛ الجماعية تحتاج خادم SFU غير موجود.
-        actions: widget.isGroup
-            ? null
-            : [
-                IconButton(
-                  icon: const Icon(LucideIcons.phone),
-                  tooltip: 'مكالمة صوتية',
-                  onPressed: () => _startCall(false),
-                ),
-                IconButton(
-                  icon: const Icon(LucideIcons.video),
-                  tooltip: 'مكالمة فيديو',
-                  onPressed: () => _startCall(true),
-                ),
-              ],
+        actions: [
+          IconButton(
+            icon: const Icon(LucideIcons.search),
+            tooltip: 'بحث في المحادثة',
+            onPressed: _search,
+          ),
+          if (!widget.isGroup) ...[
+            IconButton(
+              icon: const Icon(LucideIcons.phone),
+              tooltip: 'مكالمة صوتية',
+              onPressed: () => _startCall(false),
+            ),
+            IconButton(
+              icon: const Icon(LucideIcons.video),
+              tooltip: 'مكالمة فيديو',
+              onPressed: () => _startCall(true),
+            ),
+          ],
+        ],
       ),
       body: Column(
         children: [
           if (!widget.isGroup)
             CallActionBar(backend: widget.backend, other: widget.other),
+          _pinnedBar(),
           Expanded(
             child: StreamBuilder<List<Message>>(
               stream: widget.backend.messages(
@@ -557,6 +815,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 }
                 final messages = snap.data!;
                 _loaded = messages.length;
+                _loadedIds = {for (final m in messages) m.id};
                 WidgetsBinding.instance.addPostFrameCallback((_) {
                   if (mounted) _markRead(messages);
                 });
@@ -576,8 +835,21 @@ class _ChatScreenState extends State<ChatScreen> {
                     final mine = m.senderId == widget.me.id;
                     final bytes = b64Bytes(m.imageB64);
                     return GestureDetector(
-                      key: ValueKey(m.id),
-                      onTap: m.failed ? () => _failedMenu(m) : null,
+                      key: m.id == _highlight ? _jumpKey : ValueKey(m.id),
+                      onTap: m.failed
+                          ? () => _failedMenu(m)
+                          : m.sharedPostId != null && !m.deleted
+                          ? () => Navigator.push(
+                              context,
+                              MaterialPageRoute<void>(
+                                builder: (_) => PostScreen(
+                                  backend: widget.backend,
+                                  me: widget.me,
+                                  postId: m.sharedPostId!,
+                                ),
+                              ),
+                            )
+                          : null,
                       onLongPress: () => _messageMenu(m, mine),
                       child: Align(
                         alignment: mine
@@ -599,38 +871,15 @@ class _ChatScreenState extends State<ChatScreen> {
                               bottomLeft: Radius.circular(mine ? 4 : 18),
                               bottomRight: Radius.circular(mine ? 18 : 4),
                             ),
-                            border: mine
+                            border: m.id == _highlight
+                                ? Border.all(color: CaveColors.accent, width: 3)
+                                : mine
                                 ? null
                                 : Border.all(color: CaveColors.line),
                           ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              if (bytes != null)
-                                ClipRRect(
-                                  borderRadius: BorderRadius.circular(12),
-                                  child: Image.memory(
-                                    bytes,
-                                    width: 220,
-                                    fit: BoxFit.cover,
-                                  ),
-                                ),
-                              if (m.displayText.isNotEmpty)
-                                Padding(
-                                  padding: EdgeInsets.only(
-                                    top: bytes == null ? 0 : 8,
-                                  ),
-                                  child: Text(
-                                    m.displayText,
-                                    style: TextStyle(
-                                      color: mine
-                                          ? Colors.white
-                                          : CaveColors.ink,
-                                      fontSize: 15.5,
-                                      height: 1.45,
-                                    ),
-                                  ),
-                                ),
                               if (widget.isGroup &&
                                   !mine &&
                                   m.senderName.isNotEmpty)
@@ -654,7 +903,35 @@ class _ChatScreenState extends State<ChatScreen> {
                                     m.replyText,
                                     maxLines: 2,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(fontSize: 12.5),
+                                    style: TextStyle(
+                                      fontSize: 12.5,
+                                      color: mine ? Colors.white : null,
+                                    ),
+                                  ),
+                                ),
+                              if (bytes != null)
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(12),
+                                  child: Image.memory(
+                                    bytes,
+                                    width: 220,
+                                    fit: BoxFit.cover,
+                                  ),
+                                ),
+                              if (m.displayText.isNotEmpty)
+                                Padding(
+                                  padding: EdgeInsets.only(
+                                    top: bytes == null ? 0 : 8,
+                                  ),
+                                  child: Text(
+                                    m.displayText,
+                                    style: TextStyle(
+                                      color: mine
+                                          ? Colors.white
+                                          : CaveColors.ink,
+                                      fontSize: 15.5,
+                                      height: 1.45,
+                                    ),
                                   ),
                                 ),
                               if (m.kind == 'voice')
@@ -686,20 +963,34 @@ class _ChatScreenState extends State<ChatScreen> {
                                 Text(
                                   '📍 ${m.lat!.toStringAsFixed(5)}, ${m.lng!.toStringAsFixed(5)}',
                                 ),
+                              if (m.sharedPostId != null && !m.deleted)
+                                Text(
+                                  'المس لفتح المنشور',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: mine
+                                        ? Colors.white
+                                        : CaveColors.primary,
+                                  ),
+                                ),
                               if (m.reactions.isNotEmpty)
                                 Text(
                                   m.reactions.values.toSet().join(' '),
                                   style: const TextStyle(fontSize: 15),
                                 ),
                               const SizedBox(height: 4),
-                              Text(
-                                '${timeAgo(m.createdAt)}${m.editedAt > 0 ? ' • عُدّلت' : ''}'
-                                '${mine ? ' • ${messageStateLabel(m.state)}' : ''}',
-                                style: TextStyle(
-                                  fontSize: 10.5,
-                                  color: mine
-                                      ? Colors.white70
-                                      : CaveColors.muted,
+                              ValueListenableBuilder<Conversation?>(
+                                valueListenable: _conv,
+                                builder: (_, conv, _) => Text(
+                                  '${timeAgo(m.createdAt)}${m.editedAt > 0 ? ' • عُدّلت' : ''}'
+                                  '${mine ? ' • ${messageStateLabel(deliveryState(m, conv))}' : ''}',
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    color: mine
+                                        ? Colors.white70
+                                        : CaveColors.muted,
+                                  ),
                                 ),
                               ),
                             ],
@@ -712,12 +1003,9 @@ class _ChatScreenState extends State<ChatScreen> {
               },
             ),
           ),
-          StreamBuilder<List<Conversation>>(
-            stream: widget.backend.conversations(),
-            builder: (context, snap) {
-              final conv = (snap.data ?? [])
-                  .where((c) => c.id == widget.conversationId)
-                  .firstOrNull;
+          ValueListenableBuilder<Conversation?>(
+            valueListenable: _conv,
+            builder: (context, conv, _) {
               final typing =
                   conv?.typing.entries.any(
                     (e) =>
@@ -938,8 +1226,35 @@ class FriendProfileScreen extends StatelessWidget {
   final CaveUser me;
   final CaveUser friend;
 
+  Future<void> _toggle(
+    BuildContext context,
+    String list,
+    List<String> ids,
+    String on,
+    String off,
+  ) async {
+    final has = ids.contains(friend.id);
+    try {
+      await backend.setPrivateList(list, [
+        for (final id in ids)
+          if (id != friend.id) id,
+        if (!has) friend.id,
+      ]);
+      if (context.mounted) showCaveOk(context, has ? off : on);
+    } catch (e) {
+      if (context.mounted) showCaveError(context, e);
+    }
+  }
+
+  /// حسابي الحي: أزرار الكتم والحظر كانت تبقى على حالها حتى إعادة فتح الشاشة.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => StreamBuilder<CaveUser?>(
+    stream: backend.authState(),
+    initialData: me,
+    builder: (context, snap) => _body(context, snap.data ?? me),
+  );
+
+  Widget _body(BuildContext context, CaveUser me) {
     return Scaffold(
       appBar: AppBar(title: Text(friend.name)),
       body: ListView(
@@ -1080,11 +1395,154 @@ class FriendProfileScreen extends StatelessWidget {
               label: const Text('إرسال رسالة'),
             ),
           ),
+          if (!backend.isLocal) ...[
+            const SizedBox(height: 14),
+            SwitchListTile(
+              secondary: const Icon(LucideIcons.star),
+              title: const Text('صديق مقرّب'),
+              subtitle: const Text('يرى منشوراتك القادمة لـ«المقربون»'),
+              value: me.closeIds.contains(friend.id),
+              onChanged: (_) => _toggle(
+                context,
+                'closeIds',
+                me.closeIds,
+                'أُضيف إلى المقربين',
+                'أُزيل من المقربين',
+              ),
+            ),
+            SwitchListTile(
+              secondary: const Icon(LucideIcons.eyeOff),
+              title: const Text('إخفاء قصصي القادمة عنه'),
+              value: me.storyHiddenIds.contains(friend.id),
+              onChanged: (_) => _toggle(
+                context,
+                'storyHiddenIds',
+                me.storyHiddenIds,
+                'لن يرى قصصك القادمة',
+                'سيرى قصصك القادمة',
+              ),
+            ),
+            SwitchListTile(
+              secondary: const Icon(LucideIcons.volumeX),
+              title: const Text('كتم قصصه'),
+              value: me.storyMutedIds.contains(friend.id),
+              onChanged: (_) => _toggle(
+                context,
+                'storyMutedIds',
+                me.storyMutedIds,
+                'كُتمت قصصه',
+                'أُلغي كتم قصصه',
+              ),
+            ),
+            ListTile(
+              leading: const Icon(LucideIcons.flag, color: CaveColors.danger),
+              title: const Text('إبلاغ المدير عن هذا العضو'),
+              onTap: () => showReportSheet(
+                context,
+                backend,
+                kind: 'user',
+                targetId: friend.id,
+                targetPath: 'users/${friend.id}',
+                authorId: friend.id,
+                authorName: friend.name,
+              ),
+            ),
+          ],
         ],
       ),
     );
   }
 }
+
+/// بحث في نص آخر [depth] رسالة. Firestore لا يبحث في النصوص، فالبحث على الجهاز.
+class ChatSearchScreen extends StatefulWidget {
+  const ChatSearchScreen({
+    super.key,
+    required this.backend,
+    required this.conversationId,
+    required this.depth,
+  });
+  final CaveBackend backend;
+  final String conversationId;
+  final int depth;
+  @override
+  State<ChatSearchScreen> createState() => _ChatSearchScreenState();
+}
+
+class _ChatSearchScreenState extends State<ChatSearchScreen> {
+  String _query = '';
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: TextField(
+        autofocus: true,
+        onChanged: (v) => setState(() => _query = v.trim()),
+        decoration: InputDecoration(
+          hintText: 'ابحث في آخر ${widget.depth} رسالة…',
+        ),
+      ),
+    ),
+    // بث لا .first: أول نتيجة قد تأتي من ذاكرة الجهاز ناقصة.
+    body: StreamBuilder<List<Message>>(
+      stream: widget.backend.messages(
+        widget.conversationId,
+        limit: widget.depth,
+      ),
+      builder: (context, snap) {
+        if (snap.hasError) {
+          return const CaveErrorState(message: 'تعذّر تحميل الرسائل');
+        }
+        if (!snap.hasData) return const CaveLoading();
+        final found = searchMessages(snap.data!, _query);
+        if (found.isEmpty) {
+          return EmptyState(
+            icon: LucideIcons.search,
+            title: _query.isEmpty ? 'اكتب كلمة للبحث' : 'لا نتائج عن «$_query»',
+          );
+        }
+        return ListView.builder(
+          itemCount: found.length,
+          itemBuilder: (context, i) => ListTile(
+            title: Text(
+              messagePreview(found[i]),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+            subtitle: Text(
+              '${found[i].senderName} • ${timeAgo(found[i].createdAt)}',
+            ),
+            onTap: () => Navigator.pop(context, found[i].id),
+          ),
+        );
+      },
+    ),
+  );
+}
+
+/// الأحدث أولًا؛ في النص واسم الملف، دون الرسائل المحذوفة.
+List<Message> searchMessages(List<Message> all, String query) {
+  final q = query.trim().toLowerCase();
+  if (q.isEmpty) return const [];
+  return [
+    for (final m in all.reversed)
+      if (!m.deleted &&
+          (m.text.toLowerCase().contains(q) ||
+              m.fileName.toLowerCase().contains(q)))
+        m,
+  ];
+}
+
+String messagePreview(Message m) => m.deleted || m.text.isNotEmpty
+    ? m.displayText
+    : switch (m.kind) {
+        'image' => '📷 صورة',
+        'voice' => '🎤 رسالة صوتية',
+        'video' => '🎬 ${m.fileName.isEmpty ? 'فيديو' : m.fileName}',
+        'file' => '📎 ${m.fileName}',
+        'location' => '📍 موقع',
+        _ => 'رسالة',
+      };
 
 /// الأصدقاء: كل المعتمدين في الدائرة، محادثة أو مكالمة بضغطة.
 class FriendsScreen extends StatelessWidget {

@@ -45,21 +45,98 @@ abstract class CaveBackend {
 
   Stream<List<Post>> posts({int limit = 20});
   Stream<List<Post>> savedPosts();
-  Future<void> createPost(String text, {String? imageB64, String? videoB64});
+  Stream<Post?> post(String id, {bool restricted = false});
+
+  /// تعيد false إن حُفظ المنشور على الجهاز وسيُرسل عند عودة الإنترنت.
+  /// [postId] ثابت لكل مسودة، فإعادة المحاولة لا تنشر مرتين.
+  Future<bool> createPost(
+    String text, {
+    String? imageB64,
+    String? videoB64,
+    List<String> moreImages = const [],
+    PostAudience audience = PostAudience.all,
+    List<String> visibleTo = const [],
+    List<String> mentions = const [],
+    String? postId,
+  });
+  String newContentId();
+  Future<void> editPost(Post post, String text, {List<String> mentions});
+
+  /// [index] من 1؛ الصورة 0 داخل المنشور نفسه.
+  Future<String?> postImage(Post post, int index);
+
+  /// null يزيل تفاعلي.
+  Future<void> reactPost(Post post, String? emoji);
+  Stream<Post?> pinnedPost();
+  Future<void> pinPost(String? postId);
+  Future<void> sharePost(Post post, String conversationId);
   Future<void> toggleSavePost(Post post);
-  Future<void> deletePost(String postId);
+  Future<void> deletePost(Post post);
   Future<void> toggleLike(Post post);
-  Stream<List<CaveComment>> comments(String postId);
-  Future<void> addComment(Post post, String text, {String? parentId});
+  Stream<List<CaveComment>> comments(String postId, {bool restricted = false});
+  Future<void> deleteComment(Post post, CaveComment comment);
+  Future<void> addComment(
+    Post post,
+    String text, {
+    String? parentId,
+    String? replyToUserId,
+  });
 
   Stream<List<Story>> stories();
-  Future<void> addStory({String? imageB64, String caption = ''});
+  Future<void> addStory({
+    String? imageB64,
+    String caption = '',
+    int background = 0,
+  });
   Future<void> viewStory(Story story);
+  Future<void> reactStory(Story story, String emoji);
+  Future<void> replyStory(Story story, String text);
+  Stream<List<StoryView>> storyViews(Story story);
+  Future<void> deleteStory(Story story);
+  Stream<List<Story>> storyArchive();
+  Future<void> deleteArchivedStory(String id);
+
+  /// [list]: closeIds | storyHiddenIds | storyMutedIds
+  Future<void> setPrivateList(String list, List<String> ids);
+
+  Future<void> report({
+    required String kind,
+    required String targetId,
+    required String targetPath,
+    required String authorId,
+    required String authorName,
+    required String reason,
+    String note = '',
+    String excerpt = '',
+  });
+  Stream<List<Report>> openReports();
+  Future<void> closeReport(Report report, {required bool removeContent});
+  Future<void> revokeSessions(CaveUser user);
+  Future<Map<String, int>> adminCounts();
 
   Stream<List<Conversation>> conversations();
   Future<String> openConversation(String otherId);
   Stream<List<Message>> messages(String conversationId, {int limit = 40});
   Future<String> createGroup(String title, List<String> memberIds);
+  Future<void> updateGroup(
+    Conversation group, {
+    String? title,
+    String? avatarB64,
+  });
+  Future<void> addGroupMember(Conversation group, CaveUser user);
+  Future<void> removeGroupMember(Conversation group, CaveUser user);
+  Future<void> setGroupAdmin(Conversation group, CaveUser user, bool admin);
+  Future<void> leaveGroup(Conversation group);
+  Stream<List<GroupLogEntry>> groupLog(String conversationId);
+
+  /// رمز انضمام جديد يلغي السابق، صالح أسبوعًا. null من [groupInvite] = لا رمز.
+  Future<String> createGroupInvite(Conversation group);
+  Future<String?> groupInvite(String conversationId);
+  Future<void> revokeGroupInvite(String conversationId);
+  Future<String> joinGroup(String code);
+  Future<void> toggleMuteConversation(Conversation conversation);
+  Future<void> togglePinMessage(Conversation conversation, Message message);
+  Stream<Message?> message(String conversationId, String messageId);
   Future<void> setTyping(String conversationId, bool typing);
   Future<void> sendMessage(
     String conversationId,
@@ -72,6 +149,7 @@ abstract class CaveBackend {
     double? lat,
     double? lng,
     Message? replyTo,
+    String? sharedPostId,
   });
 
   /// رسالة رفضها الخادم: أعد إرسالها بالمعرّف نفسه أو احذفها من الجهاز.

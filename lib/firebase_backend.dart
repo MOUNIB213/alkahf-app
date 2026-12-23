@@ -53,6 +53,9 @@ class FirebaseBackend implements CaveBackend {
     _shared.removeWhere((key, _) => key != 'auth');
     _convCache.clear();
     _failed.clear();
+    _album.clear();
+    _viewed.clear();
+    _archived = false;
     _migrated = false;
   }
 
@@ -104,6 +107,13 @@ class FirebaseBackend implements CaveBackend {
           if (data == null) return null;
           _checkSession(user, data['sessionsValidAfter']);
           _migrateLegacy(user, data);
+          if (data['status'] == 'approved' && !_archived) {
+            _archived = true;
+            unawaited(
+              _archiveExpiredStories(user.uid)
+                  .catchError((Object e) => debugPrint('story archive: $e')),
+            );
+          }
           return _me = CaveUser.fromMap(doc.id, {
             ...data,
             ...private,
@@ -124,7 +134,7 @@ class FirebaseBackend implements CaveBackend {
     }
   }
 
-  bool _migrated = false;
+  bool _migrated = false, _archived = false;
 
   /// v4.1 حفظ البريد ورمز الإشعارات وقوائم الحظر في الوثيقة العامة؛
   /// ننقلها مرة واحدة إلى private ونحذفها من العام في دفعة واحدة.
@@ -441,6 +451,7 @@ class FirebaseBackend implements CaveBackend {
                 targetName: d.data()['targetName']?.toString() ?? '',
                 fromStatus: d.data()['fromStatus']?.toString() ?? '',
                 toStatus: d.data()['toStatus']?.toString() ?? '',
+                action: d.data()['action']?.toString() ?? '',
                 at:
                     (d.data()['at'] as Timestamp?)?.millisecondsSinceEpoch ??
                     nowMs(),
@@ -497,58 +508,235 @@ class FirebaseBackend implements CaveBackend {
     });
   }
 
+  CollectionReference<Map<String, dynamic>> get _privatePosts =>
+      _db.collection('privatePosts');
+  DocumentReference<Map<String, dynamic>> _postRef(
+    String id, {
+    required bool restricted,
+  }) => (restricted ? _privatePosts : _posts).doc(id);
+  DocumentReference<Map<String, dynamic>> _refOf(Post p) =>
+      _postRef(p.id, restricted: p.isRestricted);
+
+  static List<Post> _toPosts(QuerySnapshot<Map<String, dynamic>> s) => [
+    for (final d in s.docs) Post.fromMap(d.id, d.data()),
+  ];
+  static int _newest(Post a, Post b) => b.createdAt.compareTo(a.createdAt);
+
+  /// معرّف يبدأ بزمن معكوس: الترتيب الافتراضي لـFirestore يعطي الأحدث أولًا
+  /// مع array-contains دون فهرس مركّب. القواعد تتحقق من صدقه.
+  static String contentIdAt(int createdAt, String tail) =>
+      '${(9999999999999 - createdAt).toString().padLeft(13, '0')}$tail';
+
+  @override
+  String newContentId() => _posts.doc().id;
+
+  Query<Map<String, dynamic>> get _sharedWithMe =>
+      _privatePosts.where('visibleTo', arrayContains: _requireMe.id);
+
+  /// العامة والخاصة المسموحة لي؛ القواعد ترفض أي استعلام أوسع.
   @override
   Stream<List<Post>> posts({int limit = 20}) => _share(
     'posts:$limit',
-    () => _posts
-        .orderBy('createdAt', descending: true)
-        .limit(limit)
-        .snapshots()
-        .map((s) => [for (final d in s.docs) Post.fromMap(d.id, d.data())]),
+    () => combineLatest(
+      _posts
+          .orderBy('createdAt', descending: true)
+          .limit(limit)
+          .snapshots()
+          .map(_toPosts),
+      _sharedWithMe.limit(limit).snapshots().map(_toPosts),
+      const <Post>[],
+      (public, private) =>
+          ([...public, ...private]..sort(_newest)).take(limit).toList(),
+    ),
   );
 
   @override
-  Stream<List<Post>> savedPosts() => _share(
-    'savedPosts',
-    () => _posts
-        .where('savedBy', arrayContains: _requireMe.id)
-        .snapshots()
-        .map(
-          (s) =>
-              [for (final d in s.docs) Post.fromMap(d.id, d.data())]
-                ..sort((a, b) => b.createdAt.compareTo(a.createdAt)),
-        ),
+  Stream<Post?> post(String id, {bool restricted = false}) => _share(
+    'post:$restricted:$id',
+    () => _postRef(
+      id,
+      restricted: restricted,
+    ).snapshots().map((d) => d.exists ? Post.fromMap(d.id, d.data()!) : null),
   );
 
   @override
-  Future<void> createPost(
-    String text, {
-    String? imageB64,
-    String? videoB64,
-  }) async {
-    guardImageSize(imageB64);
-    guardImageSize(videoB64);
-    final me = _requireMe;
-    await _posts.add(
-      Post(
-        id: '',
-        authorId: me.id,
-        authorName: me.name,
-        authorAvatarB64: me.avatarB64,
-        text: text.trim(),
-        imageB64: imageB64,
-        videoB64: videoB64,
-        mentions: RegExp(r'@(\S+)')
-            .allMatches(text)
-            .map((m) => m.group(1)!)
-            .toList(),
-        createdAt: nowMs(),
-      ).toMap(),
+  Stream<List<Post>> savedPosts() => _share('savedPosts', () {
+    final id = _requireMe.id;
+    return combineLatest(
+      _posts.where('savedBy', arrayContains: id).snapshots().map(_toPosts),
+      _sharedWithMe
+          .limit(200)
+          .snapshots()
+          .map(
+            (s) => _toPosts(s).where((p) => p.savedBy.contains(id)).toList(),
+          ),
+      const <Post>[],
+      (public, private) => [...public, ...private]..sort(_newest),
     );
+  });
+
+  /// بلا إنترنت لا يكتمل commit أبدًا: ننتظر 15 ثانية ثم نتركه في الطابور.
+  /// تعيد false إن بقي في الطابور، و[then] تعمل عند وصوله فعلًا.
+  Future<bool> _commitOrQueue(WriteBatch batch, void Function() then) async {
+    final done = batch.commit();
+    try {
+      await done.timeout(const Duration(seconds: 15));
+      then();
+      return true;
+    } on TimeoutException {
+      unawaited(done.then((_) => then(), onError: (Object _) {}));
+      return false;
+    }
   }
 
   @override
-  Future<void> deletePost(String postId) => _posts.doc(postId).delete();
+  Future<bool> createPost(
+    String text, {
+    String? imageB64,
+    String? videoB64,
+    List<String> moreImages = const [],
+    PostAudience audience = PostAudience.all,
+    List<String> visibleTo = const [],
+    List<String> mentions = const [],
+    String? postId,
+  }) async {
+    if (moreImages.length > 5) throw 'ست صور كحد أقصى في المنشور';
+    [imageB64, videoB64, ...moreImages].forEach(guardImageSize);
+    if (text.trim().length > 4000) throw 'النص طويل جدًا (4000 حرف كحد أقصى)';
+    final me = _requireMe;
+    final at = nowMs();
+    final restricted = audience != PostAudience.all;
+    final tail = postId ?? newContentId();
+    final ref = _postRef(
+      restricted ? contentIdAt(at, tail) : tail,
+      restricted: restricted,
+    );
+    final allowed = <String>{
+      me.id,
+      if (audience == PostAudience.close) ...me.closeIds,
+      if (audience == PostAudience.custom) ...visibleTo,
+    };
+    final post = Post(
+      id: ref.id,
+      authorId: me.id,
+      authorName: me.name,
+      authorAvatarB64: me.avatarB64,
+      text: text.trim(),
+      imageB64: imageB64,
+      videoB64: videoB64,
+      imageCount: imageB64 == null ? 0 : 1 + moreImages.length,
+      mentions: mentions,
+      audience: audience,
+      visibleTo: allowed.toList(),
+      createdAt: at,
+    );
+    final batch = _db.batch()..set(ref, post.toMap());
+    for (final (i, image) in moreImages.indexed) {
+      batch.set(ref.collection('media').doc('${i + 1}'), {'imageB64': image});
+    }
+    return _commitOrQueue(batch, () => _notifyMentions(post, mentions));
+  }
+
+  void _notifyMentions(Post post, Iterable<String> ids) {
+    for (final id in ids) {
+      if (post.isRestricted && !post.visibleTo.contains(id)) continue;
+      unawaited(_notify(id, 'mention', 'أشار إليك في منشور'));
+    }
+  }
+
+  @override
+  Future<void> editPost(
+    Post post,
+    String text, {
+    List<String> mentions = const [],
+  }) async {
+    if (text.trim().isEmpty && post.albumSize == 0) throw 'المنشور فارغ';
+    await _commitOrQueue(
+      _db.batch()..update(_refOf(post), {
+        'text': text.trim(),
+        'mentions': mentions,
+        'editedAt': nowMs(),
+      }),
+      () => _notifyMentions(
+        post,
+        mentions.where((m) => !post.mentions.contains(m)),
+      ),
+    );
+  }
+
+  final _album = <String, Future<String?>>{};
+  @override
+  Future<String?> postImage(Post post, int index) {
+    if (index == 0) return Future.value(post.imageB64);
+    final key = '${post.id}/$index';
+    return _album[key] ??= _refOf(post)
+        .collection('media')
+        .doc('$index')
+        .get()
+        .then((d) => d.data()?['imageB64'] as String?)
+        .catchError((Object e) {
+          _album.remove(key);
+          throw e;
+        });
+  }
+
+  /// يحذف التعليقات والصور ثم المنشور، فلا تبقى وثائق يتيمة.
+  @override
+  Future<void> deletePost(Post post) async {
+    final ref = _refOf(post);
+    final mine = post.authorId == _requireMe.id;
+    // المدير لا يقرأ محتوى المنشور الخاص؛ حذفه يمنع الوصول إلى ما تحته.
+    if (mine || !post.isRestricted) {
+      final children = await Future.wait([
+        ref.collection('comments').get(),
+        ref.collection('media').get(),
+      ]);
+      await _deleteAll([
+        for (final c in children)
+          for (final d in c.docs) d.reference,
+      ]);
+    }
+    await ref.delete();
+  }
+
+  Future<void> _deleteAll(
+    List<DocumentReference<Map<String, dynamic>>> refs,
+  ) async {
+    for (var i = 0; i < refs.length; i += 8) {
+      final batch = _db.batch();
+      refs.skip(i).take(8).forEach(batch.delete);
+      await batch.commit();
+    }
+  }
+
+  @override
+  Stream<Post?> pinnedPost() => _share(
+    'pinned',
+    () => _switchMap(_db.doc('settings/feed').snapshots(), (d) {
+      final id = d.data()?['pinnedPostId'] as String?;
+      return id == null ? Stream<Post?>.value(null) : post(id);
+    }),
+  );
+
+  @override
+  Future<void> pinPost(String? postId) => _db.doc('settings/feed').set({
+    'pinnedPostId': postId,
+    'by': _requireMe.id,
+  });
+
+  @override
+  Future<void> sharePost(Post post, String conversationId) {
+    if (post.isRestricted) throw 'منشور خاص: لا يُشارك مع غير جمهوره';
+    final excerpt = post.text.length > 200
+        ? '${post.text.substring(0, 200)}…'
+        : post.text;
+    return sendMessage(
+      conversationId,
+      'منشور ${post.authorName}${excerpt.isEmpty ? '' : ': $excerpt'}',
+      kind: 'post',
+      sharedPostId: post.id,
+    );
+  }
 
   /// أفضل جهد: فشل الإشعار (حظر أو شبكة) لا يُفشل العملية الأصلية.
   Future<void> _notify(String toId, String kind, String text) async {
@@ -574,22 +762,30 @@ class FirebaseBackend implements CaveBackend {
   }
 
   @override
-  Future<void> toggleLike(Post post) async {
-    final me = _requireMe;
-    final liked = post.likes.contains(me.id);
-    await _posts.doc(post.id).update({
-      'likes': liked
-          ? FieldValue.arrayRemove([me.id])
-          : FieldValue.arrayUnion([me.id]),
+  Future<void> toggleLike(Post post) =>
+      reactPost(post, post.likes.contains(_requireMe.id) ? null : '❤️');
+
+  @override
+  Future<void> reactPost(Post post, String? emoji) async {
+    final id = _requireMe.id;
+    await _refOf(post).update({
+      'likes': emoji == null
+          ? FieldValue.arrayRemove([id])
+          : FieldValue.arrayUnion([id]),
+      'reactions.$id': emoji ?? FieldValue.delete(),
     });
-    if (!liked) await _notify(post.authorId, 'like', 'أعجب بمنشورك');
+    if (emoji != null && !post.likes.contains(id)) {
+      unawaited(_notify(post.authorId, 'like', 'تفاعل $emoji مع منشورك'));
+    }
   }
 
   @override
-  Stream<List<CaveComment>> comments(String postId) => _share(
-    'comments:$postId',
-    () => _posts
-        .doc(postId)
+  Stream<List<CaveComment>> comments(
+    String postId, {
+    bool restricted = false,
+  }) => _share(
+    'comments:$restricted:$postId',
+    () => _postRef(postId, restricted: restricted)
         .collection('comments')
         .orderBy('createdAt')
         .snapshots()
@@ -599,13 +795,20 @@ class FirebaseBackend implements CaveBackend {
   );
 
   @override
-  Future<void> addComment(Post post, String text, {String? parentId}) async {
+  Future<void> addComment(
+    Post post,
+    String text, {
+    String? parentId,
+    String? replyToUserId,
+  }) async {
+    if (text.trim().length > 2000) throw 'التعليق طويل جدًا (2000 حرف)';
     final me = _requireMe;
-    final ref = _posts.doc(post.id);
-    // التعليق وعدّاده معًا: لا تعليق بلا عدّ ولا عدّ بلا تعليق.
+    final ref = _refOf(post);
+    final comment = ref.collection('comments').doc();
+    // القواعد لا تحرّك العدّاد إلا مع تعليق يُنشأ أو يُحذف في الدفعة نفسها.
     final batch = _db.batch()
       ..set(
-        ref.collection('comments').doc(),
+        comment,
         CaveComment(
           id: '',
           authorId: me.id,
@@ -616,18 +819,41 @@ class FirebaseBackend implements CaveBackend {
           createdAt: nowMs(),
         ).toMap(),
       )
-      ..update(ref, {'commentCount': FieldValue.increment(1)});
-    await batch.commit();
-    unawaited(_notify(post.authorId, 'comment', 'علّق على منشورك'));
+      ..update(ref, {
+        'commentCount': FieldValue.increment(1),
+        'lastCommentId': comment.id,
+      });
+    await _commitOrQueue(batch, () {
+      unawaited(_notify(post.authorId, 'comment', 'علّق على منشورك'));
+      if (replyToUserId != null && replyToUserId != post.authorId) {
+        unawaited(_notify(replyToUserId, 'reply', 'رد على تعليقك'));
+      }
+    });
   }
+
+  @override
+  Future<void> deleteComment(Post post, CaveComment comment) =>
+      _deleteComment(_refOf(post), comment.id);
+
+  Future<void> _deleteComment(
+    DocumentReference<Map<String, dynamic>> post,
+    String id,
+  ) =>
+      (_db.batch()
+            ..delete(post.collection('comments').doc(id))
+            ..update(post, {
+              'commentCount': FieldValue.increment(-1),
+              'lastCommentId': id,
+            }))
+          .commit();
 
   @override
   Stream<List<Story>> stories() => _share(
     'stories',
     () => _db
         .collection('stories')
-        .where('createdAt', isGreaterThan: nowMs() - 24 * 3600 * 1000)
-        .orderBy('createdAt', descending: true)
+        .where('visibleTo', arrayContains: _requireMe.id)
+        .limit(60)
         .snapshots()
         .map(
           (s) =>
@@ -637,23 +863,325 @@ class FirebaseBackend implements CaveBackend {
         ),
   );
 
+  /// قائمة المشاهدين صريحة: كل الأعضاء ما عدا من أخفيتها عنهم أو حظرتهم.
   @override
-  Future<void> addStory({String? imageB64, String caption = ''}) async {
+  Future<void> addStory({
+    String? imageB64,
+    String caption = '',
+    int background = 0,
+  }) async {
     guardImageSize(imageB64);
+    if (caption.trim().length > 500) throw 'النص طويل جدًا (500 حرف كحد أقصى)';
+    if (imageB64 == null && caption.trim().isEmpty) throw 'القصة فارغة';
     final me = _requireMe;
-    await _db
+    final hidden = {...me.storyHiddenIds, ...me.blockedIds};
+    final audience = <String>{
+      me.id,
+      for (final u in await users().first)
+        if (!hidden.contains(u.id)) u.id,
+    };
+    final at = nowMs();
+    final ref = _db.collection('stories').doc(contentIdAt(at, newContentId()));
+    await _commitOrQueue(
+      _db.batch()..set(
+        ref,
+        Story(
+          id: ref.id,
+          authorId: me.id,
+          authorName: me.name,
+          authorAvatarB64: me.avatarB64,
+          imageB64: imageB64,
+          caption: caption.trim(),
+          background: background,
+          visibleTo: audience.take(200).toList(),
+          createdAt: at,
+        ).toMap(),
+      ),
+      () {},
+    );
+  }
+
+  DocumentReference<Map<String, dynamic>> _storyRef(String id) =>
+      _db.collection('stories').doc(id);
+  CollectionReference<Map<String, dynamic>> _archive(String uid) =>
+      _users.doc(uid).collection('storyArchive');
+
+  final _viewed = <String>{};
+  @override
+  Future<void> viewStory(Story story) async {
+    final id = _requireMe.id;
+    if (story.authorId == id || !_viewed.add(story.id)) return;
+    final ref = _storyRef(story.id).collection('views').doc(id);
+    if ((await ref.get()).exists) return;
+    await ref.set({'at': nowMs(), 'reaction': ''});
+  }
+
+  @override
+  Future<void> reactStory(Story story, String emoji) async {
+    final id = _requireMe.id;
+    final ref = _storyRef(story.id).collection('views').doc(id);
+    (await ref.get()).exists
+        ? await ref.update({'reaction': emoji})
+        : await ref.set({'at': nowMs(), 'reaction': emoji});
+    unawaited(_notify(story.authorId, 'story', 'تفاعل $emoji مع قصتك'));
+  }
+
+  @override
+  Future<void> replyStory(Story story, String text) async {
+    final conv = await openConversation(story.authorId);
+    await sendMessage(
+      conv,
+      text,
+      replyTo: Message(
+        id: story.id,
+        senderId: story.authorId,
+        text: story.caption.isEmpty ? 'قصتك' : 'قصتك: ${story.caption}',
+      ),
+    );
+  }
+
+  @override
+  Stream<List<StoryView>> storyViews(Story story) => _share(
+    'views:${story.id}',
+    () => _storyRef(story.id)
+        .collection('views')
+        .snapshots()
+        .map(
+          (s) => [
+            for (final d in s.docs)
+              StoryView(
+                userId: d.id,
+                at: (d.data()['at'] as num?)?.toInt() ?? 0,
+                reaction: d.data()['reaction']?.toString() ?? '',
+              ),
+          ]..sort((a, b) => b.at.compareTo(a.at)),
+        ),
+  );
+
+  @override
+  Future<void> deleteStory(Story story) async {
+    final ref = _storyRef(story.id);
+    if (story.authorId == _requireMe.id) {
+      final views = await ref.collection('views').get();
+      await _deleteAll([for (final d in views.docs) d.reference]);
+    }
+    await ref.delete();
+  }
+
+  /// لا خادم يحذف القصص المنتهية: جهاز صاحبها ينقلها إلى أرشيفه الخاص
+  /// ويحذفها من المجموعة المشتركة عند فتح التطبيق.
+  Future<void> _archiveExpiredStories(String uid) async {
+    final mine = await _db
         .collection('stories')
-        .add(
-          Story(
-            id: '',
-            authorId: me.id,
-            authorName: me.name,
-            authorAvatarB64: me.avatarB64,
-            imageB64: imageB64,
-            caption: caption.trim(),
-            createdAt: nowMs(),
-          ).toMap(),
+        .where('authorId', isEqualTo: uid)
+        .get();
+    for (final d in mine.docs) {
+      final story = Story.fromMap(d.id, d.data());
+      if (story.isLive) continue;
+      final views = await d.reference.collection('views').get();
+      final archived = _archive(uid).doc(d.id);
+      if (!(await archived.get()).exists) {
+        await archived.set({
+          'imageB64': story.imageB64,
+          'caption': story.caption,
+          'background': story.background,
+          'createdAt': story.createdAt,
+          'viewCount': views.size,
+        });
+      }
+      await _deleteAll([for (final v in views.docs) v.reference]);
+      await d.reference.delete();
+    }
+  }
+
+  @override
+  Stream<List<Story>> storyArchive() => _share('archive', () {
+    final me = _requireMe;
+    return _archive(me.id)
+        .orderBy('createdAt', descending: true)
+        .limit(60)
+        .snapshots()
+        .map(
+          (s) => [
+            for (final d in s.docs)
+              Story.fromMap(d.id, {
+                ...d.data(),
+                'authorId': me.id,
+                'authorName': me.name,
+              }),
+          ],
         );
+  });
+
+  @override
+  Future<void> deleteArchivedStory(String id) =>
+      _archive(_requireMe.id).doc(id).delete();
+
+  @override
+  Future<void> setPrivateList(String list, List<String> ids) => _private(
+    _requireMe.id,
+    'account',
+  ).set({list: ids}, SetOptions(merge: true));
+
+  // ---------- البلاغات والإدارة ----------
+  @override
+  Future<void> report({
+    required String kind,
+    required String targetId,
+    required String targetPath,
+    required String authorId,
+    required String authorName,
+    required String reason,
+    String note = '',
+    String excerpt = '',
+  }) async {
+    String cap(String v) => v.length > 500 ? v.substring(0, 500) : v;
+    final me = _requireMe;
+    try {
+      await _db.collection('reports').doc('${me.id}_$targetId').set({
+        'reporterId': me.id,
+        'reporterName': me.name,
+        'kind': kind,
+        'targetId': targetId,
+        'targetPath': targetPath,
+        'targetAuthorId': authorId,
+        'targetAuthorName': authorName,
+        'reason': reason,
+        'note': cap(note.trim()),
+        'excerpt': cap(excerpt),
+        'status': 'open',
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    } on FirebaseException catch (e) {
+      if (e.code == 'permission-denied') throw 'أبلغت عن هذا من قبل';
+      rethrow;
+    }
+  }
+
+  @override
+  Stream<List<Report>> openReports() => _share(
+    'reports',
+    () => _db
+        .collection('reports')
+        .where('status', isEqualTo: 'open')
+        .snapshots()
+        .map((s) {
+          String text(Object? v) => v?.toString() ?? '';
+          return [
+            for (final d in s.docs)
+              Report(
+                id: d.id,
+                kind: text(d.data()['kind']),
+                targetPath: text(d.data()['targetPath']),
+                targetAuthorId: text(d.data()['targetAuthorId']),
+                targetAuthorName: text(d.data()['targetAuthorName']),
+                reporterName: text(d.data()['reporterName']),
+                reason: text(d.data()['reason']),
+                note: text(d.data()['note']),
+                excerpt: text(d.data()['excerpt']),
+                at:
+                    (d.data()['createdAt'] as Timestamp?)
+                        ?.millisecondsSinceEpoch ??
+                    nowMs(),
+              ),
+          ]..sort((a, b) => b.at.compareTo(a.at));
+        }),
+  );
+
+  @override
+  Future<void> closeReport(Report report, {required bool removeContent}) async {
+    final me = _requireMe;
+    final log = _db.collection('auditLog').doc();
+    final status = removeContent ? 'removed' : 'dismissed';
+    final batch = _db.batch()
+      ..update(_db.collection('reports').doc(report.id), {
+        'status': status,
+        'auditId': log.id,
+      })
+      ..set(log, {
+        'actorId': me.id,
+        'actorName': me.name,
+        'targetId': report.id,
+        'targetName': report.targetAuthorName,
+        'action': 'report_$status',
+        'fromStatus': 'open',
+        'toStatus': status,
+        'fromRole': '',
+        'toRole': '',
+        'at': FieldValue.serverTimestamp(),
+      });
+    if (removeContent) {
+      // المسار من المبلّغ: نقبل الأشكال المعروفة فقط.
+      final path = RegExp(
+        r'^(posts|privatePosts|stories)/[A-Za-z0-9]+(/comments/[A-Za-z0-9]+)?$',
+      );
+      if (!path.hasMatch(report.targetPath)) throw 'لا يمكن حذف هذا المحتوى';
+      final parts = report.targetPath.split('/');
+      if (parts.length == 2 && parts.first == 'posts') {
+        final doc = await _posts.doc(parts[1]).get();
+        if (doc.exists) await deletePost(Post.fromMap(doc.id, doc.data()!));
+      } else if (parts.length == 4 && parts.first == 'posts') {
+        final comment = await _db.doc(report.targetPath).get();
+        if (comment.exists) {
+          await _deleteComment(_posts.doc(parts[1]), parts[3]);
+        }
+      } else {
+        batch.delete(_db.doc(report.targetPath));
+      }
+    }
+    await batch.commit();
+  }
+
+  @override
+  Future<void> revokeSessions(CaveUser user) async {
+    final me = _requireMe;
+    final log = _db.collection('auditLog').doc();
+    await _db.runTransaction((tx) async {
+      final ref = _users.doc(user.id);
+      final data = (await tx.get(ref)).data();
+      if (data == null) throw 'العضو غير موجود';
+      tx.update(ref, {
+        'sessionsValidAfter': FieldValue.serverTimestamp(),
+        'lastAuditId': log.id,
+      });
+      tx.set(log, {
+        'actorId': me.id,
+        'actorName': me.name,
+        'targetId': user.id,
+        'targetName': data['name'],
+        'action': 'revoke_sessions',
+        'fromStatus': data['status'],
+        'toStatus': data['status'],
+        'fromRole': data['role'],
+        'toRole': data['role'],
+        'at': FieldValue.serverTimestamp(),
+      });
+    });
+  }
+
+  @override
+  Future<Map<String, int>> adminCounts() async {
+    Future<int> count(Query<Map<String, dynamic>> q) async =>
+        (await q.count().get()).count ?? 0;
+    final r = await Future.wait([
+      count(_users.where('status', isEqualTo: 'approved')),
+      count(_users.where('status', isEqualTo: 'pending')),
+      count(
+        _users.where(
+          'createdAt',
+          isGreaterThan: nowMs() - const Duration(days: 7).inMilliseconds,
+        ),
+      ),
+      count(_posts),
+      count(_db.collection('reports').where('status', isEqualTo: 'open')),
+    ]);
+    return {
+      'الأعضاء': r[0],
+      'طلبات': r[1],
+      'مسجلون هذا الأسبوع': r[2],
+      'منشورات عامة': r[3],
+      'بلاغات مفتوحة': r[4],
+    };
   }
 
   final _convCache = <String, Conversation>{};
@@ -672,9 +1200,28 @@ class FirebaseBackend implements CaveBackend {
           _convCache
             ..clear()
             ..addEntries(list.map((c) => MapEntry(c.id, c)));
+          _markDelivered(list);
           return list;
         }),
   );
+
+  /// وصلت الرسالة إلى تطبيقي: كتابة واحدة لكل محادثة عند وصول جديد.
+  void _markDelivered(List<Conversation> list) {
+    final id = _requireMe.id;
+    for (final c in list) {
+      // الفردية فقط: في المجموعة تُعيد كل كتابة قراءة الوثيقة عند كل عضو.
+      if (c.isGroup) continue;
+      if (c.lastSenderId.isEmpty || c.lastSenderId == id) continue;
+      if ((c.delivered[id] ?? 0) >= c.lastAt) continue;
+      unawaited(
+        _db
+            .collection('conversations')
+            .doc(c.id)
+            .update({'delivered.$id': c.lastAt})
+            .catchError((Object e) => debugPrint('delivered: $e')),
+      );
+    }
+  }
 
   @override
   Future<String> openConversation(String otherId) async {
@@ -742,6 +1289,7 @@ class FirebaseBackend implements CaveBackend {
     double? lat,
     double? lng,
     Message? replyTo,
+    String? sharedPostId,
   }) async {
     guardImageSize(imageB64);
     guardImageSize(mediaB64);
@@ -765,6 +1313,7 @@ class FirebaseBackend implements CaveBackend {
         lng: lng,
         replyToId: replyTo?.id,
         replyText: replyTo?.displayText ?? '',
+        sharedPostId: sharedPostId,
         readBy: [me.id],
         createdAt: nowMs(),
       ),
@@ -777,6 +1326,7 @@ class FirebaseBackend implements CaveBackend {
     'video' => 'فيديو',
     'file' => m.fileName.isEmpty ? 'ملف' : m.fileName,
     'location' => 'موقع',
+    'post' => 'شارك منشورًا',
     _ => m.text.length > 200 ? m.text.substring(0, 200) : m.text,
   };
 
@@ -804,6 +1354,7 @@ class FirebaseBackend implements CaveBackend {
           .commit()
           .then((_) async {
             for (final id in others) {
+              if (conv.mutedBy.contains(id)) continue;
               await _notify(
                 id,
                 'message',
@@ -1017,20 +1568,11 @@ class FirebaseBackend implements CaveBackend {
     'account',
   ).set({'fcmToken': token}, SetOptions(merge: true));
   @override
-  Future<void> toggleSavePost(Post post) => _posts.doc(post.id).update({
+  Future<void> toggleSavePost(Post post) => _refOf(post).update({
     'savedBy': post.savedBy.contains(_requireMe.id)
         ? FieldValue.arrayRemove([_requireMe.id])
         : FieldValue.arrayUnion([_requireMe.id]),
   });
-  @override
-  Future<void> viewStory(Story story) async {
-    final id = _requireMe.id;
-    if (story.authorId == id || story.viewers.contains(id)) return;
-    await _db.collection('stories').doc(story.id).update({
-      'viewers': FieldValue.arrayUnion([_requireMe.id]),
-    });
-  }
-
   @override
   Future<String> createGroup(String title, List<String> memberIds) async {
     final me = _requireMe;
@@ -1051,6 +1593,212 @@ class FirebaseBackend implements CaveBackend {
     return ref.id;
   }
 
+  DocumentReference<Map<String, dynamic>> _conv(String id) =>
+      _db.collection('conversations').doc(id);
+
+  /// كل تغيير في المجموعة مع سطر في سجلها؛ القواعد ترفض أحدهما دون الآخر.
+  Future<void> _changeGroup(
+    String id,
+    String action,
+    Map<String, dynamic> changes, {
+    String target = '',
+    void Function(WriteBatch)? also,
+  }) async {
+    final me = _requireMe;
+    final log = _conv(id).collection('log').doc();
+    final batch = _db.batch();
+    also?.call(batch);
+    batch
+      ..update(_conv(id), {...changes, 'lastLogId': log.id})
+      ..set(log, {
+        'actorId': me.id,
+        'actorName': me.name,
+        'action': action,
+        'targetName': target,
+        'at': FieldValue.serverTimestamp(),
+      });
+    await batch.commit();
+  }
+
+  @override
+  Future<void> updateGroup(
+    Conversation group, {
+    String? title,
+    String? avatarB64,
+  }) async {
+    guardImageSize(avatarB64);
+    final name = title?.trim();
+    if (name != null) {
+      if (name.isEmpty || name.length > 80) throw 'الاسم من 1 إلى 80 حرفًا';
+      await _changeGroup(group.id, 'rename', {'title': name}, target: name);
+    }
+    if (avatarB64 != null) {
+      await _changeGroup(group.id, 'avatar', {'avatarB64': avatarB64});
+    }
+  }
+
+  @override
+  Future<void> addGroupMember(Conversation group, CaveUser user) async {
+    await _changeGroup(group.id, 'add', {
+      'members': FieldValue.arrayUnion([user.id]),
+      'removedIds': FieldValue.arrayRemove([user.id]),
+    }, target: user.name);
+    unawaited(_notify(user.id, 'group', 'أضافك إلى ${group.title}'));
+  }
+
+  @override
+  Future<void> removeGroupMember(Conversation group, CaveUser user) =>
+      _changeGroup(group.id, 'remove', {
+        'members': FieldValue.arrayRemove([user.id]),
+        'adminIds': FieldValue.arrayRemove([user.id]),
+        'removedIds': FieldValue.arrayUnion([user.id]),
+      }, target: user.name);
+
+  @override
+  Future<void> setGroupAdmin(Conversation group, CaveUser user, bool admin) =>
+      _changeGroup(group.id, admin ? 'promote' : 'demote', {
+        'adminIds': admin
+            ? FieldValue.arrayUnion([user.id])
+            : FieldValue.arrayRemove([user.id]),
+      }, target: user.name);
+
+  @override
+  Future<void> leaveGroup(Conversation group) async {
+    final id = _requireMe.id;
+    final lastAdmin = group.adminIds.length == 1 && group.adminIds.first == id;
+    if (lastAdmin && group.members.length > 1) {
+      throw 'أنت المشرف الوحيد: عيّن مشرفًا آخر قبل المغادرة';
+    }
+    await _changeGroup(group.id, 'leave', {
+      'members': FieldValue.arrayRemove([id]),
+      'adminIds': FieldValue.arrayRemove([id]),
+    });
+  }
+
+  @override
+  Stream<List<GroupLogEntry>> groupLog(String conversationId) => _share(
+    'groupLog:$conversationId',
+    () => _conv(conversationId)
+        .collection('log')
+        .orderBy('at', descending: true)
+        .limit(50)
+        .snapshots()
+        .map(
+          (s) => [
+            for (final d in s.docs)
+              GroupLogEntry(
+                actorName: d.data()['actorName']?.toString() ?? '',
+                action: d.data()['action']?.toString() ?? '',
+                targetName: d.data()['targetName']?.toString() ?? '',
+                at:
+                    (d.data()['at'] as Timestamp?)?.millisecondsSinceEpoch ??
+                    nowMs(),
+              ),
+          ],
+        ),
+  );
+
+  static String _randomCode() {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    final rnd = Random.secure();
+    return [for (var i = 0; i < 12; i++) chars[rnd.nextInt(chars.length)]]
+        .join();
+  }
+
+  DocumentReference<Map<String, dynamic>> _groupInvite(String convId) =>
+      _conv(convId).collection('admin').doc('invite');
+
+  @override
+  Future<String> createGroupInvite(Conversation group) async {
+    final code = _randomCode();
+    await (_db.batch()
+          ..set(_groupInvite(group.id), {
+            'code': code,
+            'expiresAt': nowMs() + const Duration(days: 7).inMilliseconds,
+          })
+          ..set(_db.collection('groupInvites').doc(code), {
+            'conversationId': group.id,
+            'title': group.title,
+            'createdBy': _requireMe.id,
+          }))
+        .commit();
+    return code;
+  }
+
+  @override
+  Future<String?> groupInvite(String conversationId) async {
+    final d = (await _groupInvite(conversationId).get()).data();
+    if (d == null || ((d['expiresAt'] as num?) ?? 0) <= nowMs()) return null;
+    return d['code'] as String?;
+  }
+
+  @override
+  Future<void> revokeGroupInvite(String conversationId) =>
+      _groupInvite(conversationId).delete();
+
+  @override
+  Future<String> joinGroup(String code) async {
+    final clean = code.trim().toUpperCase();
+    const invalid = 'الرمز غير صالح أو أُلغي أو انتهت صلاحيته';
+    if (!RegExp(r'^[A-Z0-9]{10,32}$').hasMatch(clean)) throw invalid;
+    final d = await _db.collection('groupInvites').doc(clean).get();
+    final id = d.data()?['conversationId'] as String?;
+    if (id == null) throw invalid;
+    if (_convCache.containsKey(id)) return id;
+    final me = _requireMe;
+    try {
+      await _changeGroup(
+        id,
+        'join',
+        {
+          'members': FieldValue.arrayUnion([me.id]),
+        },
+        also: (b) =>
+            b.set(_conv(id).collection('joins').doc(me.id), {'code': clean}),
+      );
+    } on FirebaseException catch (e) {
+      if (e.code == 'permission-denied') throw invalid;
+      rethrow;
+    }
+    return id;
+  }
+
+  @override
+  Future<void> toggleMuteConversation(Conversation conversation) {
+    final id = _requireMe.id;
+    return _conv(conversation.id).update({
+      'mutedBy': conversation.mutedBy.contains(id)
+          ? FieldValue.arrayRemove([id])
+          : FieldValue.arrayUnion([id]),
+    });
+  }
+
+  @override
+  Future<void> togglePinMessage(
+    Conversation conversation,
+    Message message,
+  ) async {
+    final pinned = conversation.pinnedIds.contains(message.id);
+    if (!pinned && conversation.pinnedIds.length >= 5) {
+      throw 'خمس رسائل مثبتة كحد أقصى';
+    }
+    await _conv(conversation.id).update({
+      'pinnedIds': pinned
+          ? FieldValue.arrayRemove([message.id])
+          : FieldValue.arrayUnion([message.id]),
+    });
+  }
+
+  @override
+  Stream<Message?> message(String conversationId, String messageId) => _share(
+    'message:$conversationId:$messageId',
+    () =>
+        _msgs(conversationId)
+            .doc(messageId)
+            .snapshots()
+            .map((d) => d.exists ? Message.fromMap(d.id, d.data()!) : null),
+  );
+
   @override
   Future<void> setTyping(String conversationId, bool typing) => _db
       .collection('conversations')
@@ -1069,7 +1817,6 @@ class FirebaseBackend implements CaveBackend {
 
   @override
   Future<void> deleteMessage(String c, Message m) async {
-    if (m.senderId != _requireMe.id) throw 'تحذف رسائلك فقط';
     await _msgs(c).doc(m.id).update({
       'deleted': true,
       'text': '',

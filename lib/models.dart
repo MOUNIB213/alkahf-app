@@ -24,6 +24,9 @@ class CaveUser {
     this.hidePresence = false,
     this.blockedIds = const [],
     this.mutedIds = const [],
+    this.closeIds = const [],
+    this.storyHiddenIds = const [],
+    this.storyMutedIds = const [],
     this.fcmToken,
     this.sessionEpoch = 0,
   });
@@ -32,6 +35,9 @@ class CaveUser {
   final int lastSeen, createdAt, sessionEpoch;
   final bool hidePresence;
   final List<String> blockedIds, mutedIds;
+
+  /// أصدقائي المقربون، ومن أخفي عنهم قصصي، ومن كتمت قصصهم. لا يراها غيري.
+  final List<String> closeIds, storyHiddenIds, storyMutedIds;
   final String? fcmToken;
   bool get isAdmin => role == 'admin';
   bool get isApproved => status == 'approved';
@@ -67,6 +73,9 @@ class CaveUser {
     hidePresence: m['hidePresence'] == true,
     blockedIds: _ls(m['blockedIds']),
     mutedIds: _ls(m['mutedIds']),
+    closeIds: _ls(m['closeIds']),
+    storyHiddenIds: _ls(m['storyHiddenIds']),
+    storyMutedIds: _ls(m['storyMutedIds']),
     fcmToken: m['fcmToken'] as String?,
     sessionEpoch: _i(m['sessionEpoch']),
   );
@@ -93,9 +102,25 @@ class CaveUser {
     hidePresence: hidePresence ?? this.hidePresence,
     blockedIds: blockedIds ?? this.blockedIds,
     mutedIds: mutedIds ?? this.mutedIds,
+    closeIds: closeIds,
+    storyHiddenIds: storyHiddenIds,
+    storyMutedIds: storyMutedIds,
     fcmToken: fcmToken,
     sessionEpoch: sessionEpoch,
   );
+}
+
+/// من يرى المنشور. ما عدا [all] يُحفظ في مجموعة منفصلة تفرض القواعد قائمتها.
+enum PostAudience {
+  all('all', 'كل الأصدقاء'),
+  close('close', 'المقربون'),
+  custom('custom', 'أشخاص محددون'),
+  me('me', 'أنا فقط');
+
+  const PostAudience(this.key, this.label);
+  final String key, label;
+  static PostAudience of(Object? key) =>
+      values.firstWhere((a) => a.key == key, orElse: () => PostAudience.all);
 }
 
 class Post {
@@ -112,11 +137,31 @@ class Post {
     this.videoB64,
     this.commentCount = 0,
     this.createdAt = 0,
+    this.editedAt = 0,
+    this.reactions = const {},
+    this.imageCount = 0,
+    this.audience = PostAudience.all,
+    this.visibleTo = const [],
   });
   final String id, authorId, authorName, text;
   final String? authorAvatarB64, imageB64, videoB64;
   final List<String> likes, savedBy, mentions;
-  final int commentCount, createdAt;
+  final int commentCount, createdAt, editedAt;
+
+  /// رمز تفاعل كل عضو؛ إعجابات v4.1 بلا رمز وتُعرض ❤️.
+  final Map<String, String> reactions;
+
+  /// عدد صور الألبوم: الأولى [imageB64]، والبقية تُحمّل عند تصفحها.
+  final int imageCount;
+  final PostAudience audience;
+  final List<String> visibleTo;
+  bool get isRestricted => audience != PostAudience.all;
+  int get albumSize => imageCount > 0 ? imageCount : (imageB64 == null ? 0 : 1);
+  String? reactionOf(String userId) =>
+      likes.contains(userId) ? (reactions[userId] ?? '❤️') : null;
+
+  Post copyWith(Map<String, dynamic> changes) =>
+      Post.fromMap(id, {...toMap(), 'editedAt': editedAt, ...changes});
   Map<String, dynamic> toMap() => {
     'authorId': authorId,
     'authorName': authorName,
@@ -129,6 +174,10 @@ class Post {
     'videoB64': videoB64,
     'commentCount': commentCount,
     'createdAt': createdAt,
+    'reactions': reactions,
+    'imageCount': imageCount,
+    'audience': audience.key,
+    if (isRestricted) 'visibleTo': visibleTo,
   };
   factory Post.fromMap(String id, Map<String, dynamic> m) => Post(
     id: id,
@@ -143,6 +192,11 @@ class Post {
     videoB64: m['videoB64'] as String?,
     commentCount: _i(m['commentCount']),
     createdAt: _i(m['createdAt']),
+    editedAt: _i(m['editedAt']),
+    reactions: _ms(m['reactions']),
+    imageCount: _i(m['imageCount']),
+    audience: PostAudience.of(m['audience']),
+    visibleTo: _ls(m['visibleTo']),
   );
 }
 
@@ -188,11 +242,19 @@ class Story {
     this.imageB64,
     this.caption = '',
     this.viewers = const [],
+    this.visibleTo = const [],
+    this.background = 0,
+    this.viewCount = 0,
     this.createdAt = 0,
   });
   final String id, authorId, authorName, caption;
   final String? authorAvatarB64, imageB64;
-  final List<String> viewers;
+
+  /// [viewers] من v4.1؛ المشاهدون الآن في [StoryView] ولا يراهم إلا صاحب القصة.
+  final List<String> viewers, visibleTo;
+
+  /// خلفية القصة النصية، و[viewCount] للأرشيف فقط.
+  final int background, viewCount;
   final int createdAt;
   bool get isLive =>
       DateTime.now().millisecondsSinceEpoch - createdAt < 24 * 3600 * 1000;
@@ -202,7 +264,9 @@ class Story {
     'authorAvatarB64': authorAvatarB64,
     'imageB64': imageB64,
     'caption': caption,
+    'background': background,
     'viewers': viewers,
+    'visibleTo': visibleTo,
     'createdAt': createdAt,
   };
   factory Story.fromMap(String id, Map<String, dynamic> m) => Story(
@@ -213,8 +277,17 @@ class Story {
     imageB64: m['imageB64'] as String?,
     caption: _s(m['caption']),
     viewers: _ls(m['viewers']),
+    visibleTo: _ls(m['visibleTo']),
+    background: _i(m['background']),
+    viewCount: _i(m['viewCount']),
     createdAt: _i(m['createdAt']),
   );
+}
+
+class StoryView {
+  const StoryView({required this.userId, this.at = 0, this.reaction = ''});
+  final String userId, reaction;
+  final int at;
 }
 
 class Conversation {
@@ -230,13 +303,26 @@ class Conversation {
     this.adminIds = const [],
     this.typing = const {},
     this.mutedBy = const [],
+    this.pinnedIds = const [],
+    this.removedIds = const [],
+    this.delivered = const {},
+    this.lastSenderId = '',
   });
-  final String id, lastText, title;
+  final String id, lastText, title, lastSenderId;
   final String? avatarB64;
   final bool isGroup;
-  final List<String> members, adminIds, mutedBy;
+  final List<String> members, adminIds, mutedBy, pinnedIds, removedIds;
   final int lastAt;
-  final Map<String, int> unread, typing;
+
+  /// [delivered]: وقت آخر رسالة وصلت فعلًا إلى تطبيق كل عضو.
+  final Map<String, int> unread, typing, delivered;
+
+  /// وصلت إلى كل الأعضاء الآخرين (التطبيق كان مفتوحًا لديهم أو فُتح بعدها).
+  bool deliveredToAll(Message m) =>
+      members.length > 1 &&
+      members
+          .where((id) => id != m.senderId)
+          .every((id) => (delivered[id] ?? 0) >= m.createdAt);
   String otherId(String me) =>
       members.firstWhere((m) => m != me, orElse: () => me);
   Map<String, dynamic> toMap() => {
@@ -264,10 +350,60 @@ class Conversation {
         adminIds: _ls(m['adminIds']),
         typing: _mi(m['typing']),
         mutedBy: _ls(m['mutedBy']),
+        pinnedIds: _ls(m['pinnedIds']),
+        removedIds: _ls(m['removedIds']),
+        delivered: _mi(m['delivered']),
+        lastSenderId: _s(m['lastSenderId']),
       );
 }
 
-enum MessageState { sending, sent, read, failed }
+/// سطر في سجل تغييرات المجموعة.
+class GroupLogEntry {
+  const GroupLogEntry({
+    required this.actorName,
+    required this.action,
+    this.targetName = '',
+    this.at = 0,
+  });
+  final String actorName, action, targetName;
+  final int at;
+}
+
+/// بلاغ عن محتوى أو عضو. [excerpt] نص أرسله المبلّغ ولم يتحقق منه الخادم.
+class Report {
+  const Report({
+    required this.id,
+    required this.kind,
+    required this.targetPath,
+    required this.targetAuthorId,
+    this.reporterName = '',
+    this.targetAuthorName = '',
+    this.reason = 'other',
+    this.note = '',
+    this.excerpt = '',
+    this.status = 'open',
+    this.at = 0,
+  });
+  final String id, kind, targetPath, targetAuthorId, reporterName;
+  final String targetAuthorName, reason, note, excerpt, status;
+  final int at;
+  static const reasons = {
+    'abuse': 'إساءة أو تنمّر',
+    'privacy': 'انتهاك خصوصية',
+    'inappropriate': 'محتوى غير لائق',
+    'spam': 'إزعاج متكرر',
+    'other': 'سبب آخر',
+  };
+  static const kinds = {
+    'post': 'منشور',
+    'comment': 'تعليق',
+    'story': 'قصة',
+    'message': 'رسالة',
+    'user': 'عضو',
+  };
+}
+
+enum MessageState { sending, sent, delivered, read, failed }
 
 class Message {
   const Message({
@@ -284,6 +420,7 @@ class Message {
     this.lng,
     this.replyToId,
     this.replyText = '',
+    this.sharedPostId,
     this.reactions = const {},
     this.readBy = const [],
     this.editedAt = 0,
@@ -293,7 +430,7 @@ class Message {
     this.failed = false,
   });
   final String id, senderId, senderName, text, kind, fileName, replyText;
-  final String? imageB64, mediaB64, replyToId;
+  final String? imageB64, mediaB64, replyToId, sharedPostId;
   final int durationMs, editedAt, createdAt;
   final double? lat, lng;
   final Map<String, String> reactions;
@@ -323,6 +460,7 @@ class Message {
     'lng': lng,
     'replyToId': replyToId,
     'replyText': replyText,
+    'sharedPostId': sharedPostId,
     'reactions': reactions,
     'readBy': readBy,
     'editedAt': editedAt,
@@ -348,6 +486,7 @@ class Message {
     lng: (m['lng'] as num?)?.toDouble(),
     replyToId: m['replyToId'] as String?,
     replyText: _s(m['replyText']),
+    sharedPostId: m['sharedPostId'] as String?,
     reactions: _ms(m['reactions']),
     readBy: _ls(m['readBy']),
     editedAt: _i(m['editedAt']),
@@ -434,9 +573,10 @@ class AuditEntry {
     required this.targetName,
     required this.fromStatus,
     required this.toStatus,
+    this.action = '',
     this.at = 0,
   });
-  final String id, actorName, targetName, fromStatus, toStatus;
+  final String id, actorName, targetName, fromStatus, toStatus, action;
   final int at;
 }
 

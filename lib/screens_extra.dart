@@ -4,7 +4,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'backend.dart';
 import 'models.dart';
+import 'pickers.dart';
 import 'screens_chat.dart';
+import 'screens_posts.dart';
 import 'theme.dart';
 import 'ui.dart';
 
@@ -35,6 +37,61 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (v is bool) await p.setBool(k, v);
     if (v is String) await p.setString(k, v);
   }
+
+  /// قوائم لا يراها غيري. تتحدث الشاشة مع كل حفظ لأنها تتابع حسابي الحي.
+  List<Widget> _privacyLists() => [
+    const Divider(),
+    StreamBuilder<CaveUser?>(
+      stream: widget.backend.authState(),
+      initialData: widget.backend.currentUser ?? widget.me,
+      builder: (context, snap) {
+        final me = snap.data ?? widget.me;
+        Widget tile(
+          IconData icon,
+          String list,
+          String title,
+          String hint,
+          List<String> ids,
+        ) => ListTile(
+          leading: Icon(icon),
+          title: Text(title),
+          subtitle: Text(ids.isEmpty ? hint : '${ids.length} • $hint'),
+          onTap: () => editPrivateList(
+            context,
+            widget.backend,
+            list: list,
+            title: title,
+            current: ids,
+          ),
+        );
+        return Column(
+          children: [
+            tile(
+              LucideIcons.star,
+              'closeIds',
+              'أصدقائي المقربون',
+              'جمهور «المقربون» في منشوراتك القادمة',
+              me.closeIds,
+            ),
+            tile(
+              LucideIcons.eyeOff,
+              'storyHiddenIds',
+              'إخفاء قصصي عن',
+              'يسري على قصصك القادمة',
+              me.storyHiddenIds,
+            ),
+            tile(
+              LucideIcons.volumeX,
+              'storyMutedIds',
+              'قصص مكتومة',
+              'لا تظهر لك، ولا يعلم صاحبها',
+              me.storyMutedIds,
+            ),
+          ],
+        );
+      },
+    ),
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -111,6 +168,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               _save('mute_notif', x);
             },
           ),
+          if (!widget.backend.isLocal) ..._privacyLists(),
           const Divider(),
           ListTile(
             leading: const Icon(LucideIcons.mailCheck),
@@ -293,7 +351,19 @@ class SavedPostsScreen extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => PostScreen(
+                        backend: backend,
+                        me: me,
+                        postId: p.id,
+                        restricted: p.isRestricted,
+                      ),
+                    ),
+                  ),
                   trailing: IconButton(
+                    tooltip: 'إزالة من المحفوظات',
                     icon: const Icon(LucideIcons.bookmarkX),
                     onPressed: () => backend.toggleSavePost(p),
                   ),
