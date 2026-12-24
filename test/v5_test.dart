@@ -11,7 +11,6 @@ import 'package:alkahf/screens_chat.dart';
 import 'package:alkahf/screens_extra.dart';
 import 'package:alkahf/screens_profile.dart';
 import 'package:alkahf/shared_stream.dart';
-import 'package:alkahf/theme.dart';
 import 'package:alkahf/ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -350,6 +349,8 @@ void main() {
       );
       await t.pump();
       expect(find.byType(CallActionBar), findsNothing);
+      expect(find.byTooltip('مكالمة صوتية'), findsNothing);
+      expect(find.byTooltip('مكالمة فيديو'), findsNothing);
     });
   });
 
@@ -359,7 +360,7 @@ void main() {
       caveReduceMotion.value = true;
       addTearDown(() => caveReduceMotion.value = false);
       for (final (status, text, invite) in [
-        ('pending', 'طلبك عند باب الكهف', true),
+        ('pending', 'طلبك قيد المراجعة', true),
         ('rejected', 'لم تُقبل عضويتك', false),
         ('suspended', 'عضويتك معلّقة مؤقتًا', false),
         ('banned', 'حُظر هذا الحساب', false),

@@ -8,7 +8,7 @@ import 'package:alkahf/screens_home.dart';
 import 'package:alkahf/screens_posts.dart';
 import 'package:alkahf/screens_profile.dart';
 import 'package:alkahf/screens_stories.dart';
-import 'package:alkahf/theme.dart';
+import 'package:alkahf/ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -192,6 +192,10 @@ Message _msg(int i, {String from = 'x'}) => Message(
   createdAt: i + 1,
 );
 
+/// رموز التفاعل صور مجسّمة منذ التصميم الجديد، لا نص.
+Finder _reaction(String emoji) =>
+    find.byWidgetPredicate((w) => w is ReactionIcon && w.emoji == emoji);
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -355,7 +359,7 @@ void main() {
       );
       await t.longPress(find.bySemanticsLabel(RegExp('^تفاعل')));
       await t.pumpAndSettle();
-      await t.tap(find.text('😂'));
+      await t.tap(_reaction('😂'));
       await t.pumpAndSettle();
       expect(b.log, ['react:😂']);
     });
@@ -456,7 +460,7 @@ void main() {
       await t.pump();
       await t.pump(const Duration(milliseconds: 500));
       expect(find.text('سارة'), findsOneWidget);
-      expect(find.text('😂'), findsOneWidget);
+      expect(_reaction('😂'), findsOneWidget);
       await t.pumpWidget(const SizedBox());
     });
   });

@@ -1,13 +1,60 @@
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'backend.dart';
 import 'models.dart';
-import 'theme.dart';
 import 'screens_extra.dart';
 import 'screens_posts.dart';
 import 'screens_stories.dart';
 import 'ui.dart';
+
+/// المكالمات والإشعارات في متناول اليد من كل تبويب.
+class CaveHeaderActions extends StatelessWidget {
+  const CaveHeaderActions({
+    super.key,
+    required this.backend,
+    required this.me,
+    this.compose = false,
+  });
+  final CaveBackend backend;
+  final CaveUser me;
+  final bool compose;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsetsDirectional.only(end: 12, bottom: 2),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 9,
+      children: [
+        if (compose)
+          Round3D(
+            tooltip: 'منشور جديد',
+            ico: Ico.edit,
+            size: 42,
+            onPressed: () =>
+                go<void>(context, ComposerScreen(backend: backend, me: me)),
+          ),
+        Round3D(
+          tooltip: 'المكالمات',
+          ico: Ico.phone,
+          size: 42,
+          onPressed: () =>
+              go<void>(context, CallsScreen(backend: backend, me: me)),
+        ),
+        StreamBuilder<List<CaveNotification>>(
+          stream: backend.notifications(),
+          builder: (context, snap) => Round3D(
+            tooltip: 'الإشعارات',
+            ico: Ico.bell,
+            size: 42,
+            badge: (snap.data ?? const []).where((n) => !n.read).length,
+            onPressed: () =>
+                go<void>(context, NotificationsScreen(backend: backend)),
+          ),
+        ),
+      ],
+    ),
+  );
+}
 
 class FeedScreen extends StatefulWidget {
   const FeedScreen({super.key, required this.backend, required this.me});
@@ -32,168 +79,150 @@ class _FeedScreenState extends State<FeedScreen> {
     return false;
   }
 
+  void _compose([ComposerStart start = ComposerStart.text]) => go<void>(
+    context,
+    ComposerScreen(backend: backend, me: me, start: start),
+    up: true,
+  );
+
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Row(
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(10),
-              child: Image.asset(
-                'assets/branding/logo.png',
-                width: 36,
-                height: 36,
-              ),
-            ),
-            const SizedBox(width: 10),
-            const Flexible(
-              child: Text('الكهف منيب', overflow: TextOverflow.ellipsis),
-            ),
-          ],
-        ),
-        actions: [
-          IconButton(
-            tooltip: 'منشور جديد',
-            icon: const Icon(LucideIcons.squarePlus),
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => ComposerScreen(backend: backend, me: me),
-              ),
-            ),
-          ),
-          IconButton(
-            tooltip: 'المكالمات',
-            icon: const Icon(LucideIcons.phoneCall),
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => CallsScreen(backend: backend, me: me),
-              ),
-            ),
-          ),
-          StreamBuilder<List<CaveNotification>>(
-            stream: backend.notifications(),
-            builder: (context, snap) {
-              final unread = (snap.data ?? []).where((n) => !n.read).length;
-              return IconButton(
-                icon: Badge(
-                  isLabelVisible: unread > 0,
-                  label: Text('$unread'),
-                  child: const Icon(LucideIcons.bell),
-                ),
-                onPressed: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => NotificationsScreen(backend: backend),
-                  ),
-                ),
-              );
-            },
-          ),
-        ],
+  Widget build(BuildContext context) => Scaffold(
+    body: StreamBuilder<Post?>(
+      stream: backend.pinnedPost(),
+      builder: (context, pin) => StreamBuilder<List<Post>>(
+        stream: backend.posts(limit: _limit),
+        builder: (context, snap) => _feed(pin.data, snap),
       ),
-      body: StreamBuilder<Post?>(
-        stream: backend.pinnedPost(),
-        builder: (context, pinSnap) => _feed(pinSnap.data),
+    ),
+  );
+
+  Widget _feed(Post? pinned, AsyncSnapshot<List<Post>> snap) {
+    if (me.blockedIds.contains(pinned?.authorId)) pinned = null;
+    final posts = [
+      ?pinned,
+      for (final p in snap.data ?? const <Post>[])
+        if (p.id != pinned?.id && !me.blockedIds.contains(p.authorId)) p,
+    ];
+    return NotificationListener<ScrollNotification>(
+      onNotification: (n) => _onScroll(n, snap.data?.length ?? 0),
+      child: CustomScrollView(
+        slivers: [
+          SliverAppBar(
+            floating: true,
+            snap: true,
+            toolbarHeight: 64,
+            title: Text(
+              'الكهف منيب',
+              style: TextStyle(
+                fontSize: 25,
+                fontWeight: FontWeight.w800,
+                color: context.c.primary,
+              ),
+            ),
+            actions: [
+              CaveHeaderActions(backend: backend, me: me, compose: true),
+            ],
+          ),
+          SliverToBoxAdapter(
+            child: Band(
+              gap: 0,
+              child: StoriesBar(backend: backend, me: me),
+            ),
+          ),
+          SliverToBoxAdapter(
+            child: _ComposePrompt(me: me, onTap: _compose),
+          ),
+          if (snap.hasError)
+            SliverToBoxAdapter(child: CaveErrorState(message: '${snap.error}'))
+          else if (!snap.hasData && posts.isEmpty)
+            const SliverToBoxAdapter(
+              child: Band(child: CaveLoading(label: 'جارٍ تحميل المنشورات…')),
+            )
+          else if (posts.isEmpty)
+            SliverToBoxAdapter(
+              child: EmptyState(
+                ico: Ico.camera,
+                title: 'لا منشورات بعد',
+                subtitle: 'كن أول من يشارك صورة أو خبرًا مع الأصدقاء',
+                action: 'أول منشور',
+                onAction: _compose,
+              ),
+            ),
+          SliverList.builder(
+            itemCount: posts.length,
+            findChildIndexCallback: (key) {
+              final i = posts.indexWhere((p) => ValueKey(p.id) == key);
+              return i < 0 ? null : i;
+            },
+            itemBuilder: (context, i) => PostCard(
+              key: ValueKey(posts[i].id),
+              backend: backend,
+              me: me,
+              post: posts[i],
+              pinned: posts[i].id == pinned?.id,
+            ),
+          ),
+          const SliverToBoxAdapter(child: SizedBox(height: 40)),
+        ],
       ),
     );
   }
+}
 
-  Widget _feed(Post? pinned) => StreamBuilder<List<Post>>(
-    stream: backend.posts(limit: _limit),
-    builder: (context, snap) {
-      if (me.blockedIds.contains(pinned?.authorId)) pinned = null;
-      final posts = [
-        ?pinned,
-        for (final p in snap.data ?? const <Post>[])
-          if (p.id != pinned?.id && !me.blockedIds.contains(p.authorId)) p,
-      ];
-      final header = <Widget>[
-        StoriesBar(backend: backend, me: me),
-        const SizedBox(height: 14),
-        InkWell(
-          borderRadius: BorderRadius.circular(24),
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => ComposerScreen(backend: backend, me: me),
-            ),
-          ),
-          child: Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surface,
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: CaveColors.line),
-            ),
-            child: Row(
-              children: [
-                CircleAvatar(
-                  backgroundColor: CaveColors.primary,
-                  child: Text(
-                    me.name.isEmpty ? '؟' : me.name[0],
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w800,
+/// «بمَ تفكر؟» مع اختصارين للصور والكاميرا.
+class _ComposePrompt extends StatelessWidget {
+  const _ComposePrompt({required this.me, required this.onTap});
+  final CaveUser me;
+  final void Function([ComposerStart start]) onTap;
+  @override
+  Widget build(BuildContext context) => Band(
+    child: Column(
+      children: [
+        const Divider(),
+        Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(14, 10, 14, 12),
+          child: Row(
+            children: [
+              CaveAvatar(name: me.name, avatarB64: me.avatarB64, radius: 21),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Material(
+                  color: context.soft,
+                  borderRadius: BorderRadius.circular(24),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(24),
+                    onTap: () => onTap(),
+                    child: Container(
+                      constraints: const BoxConstraints(minHeight: 46),
+                      padding: const EdgeInsets.symmetric(horizontal: 18),
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        'بمَ تفكر؟',
+                        style: TextStyle(color: context.muted, fontSize: 16),
+                      ),
                     ),
                   ),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    'شارك لحظة مع أصدقائك…',
-                    style: TextStyle(
-                      color: Theme.of(context).hintColor,
-                      fontSize: 15,
-                    ),
-                  ),
-                ),
-                const Icon(LucideIcons.imagePlus, color: CaveColors.primary),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 14),
-        if (snap.hasError)
-          CaveErrorState(message: '${snap.error}')
-        else if (snap.connectionState == ConnectionState.waiting &&
-            posts.isEmpty)
-          const Padding(
-            padding: EdgeInsets.all(40),
-            child: CaveLoading(label: 'جارٍ تحميل المنشورات…'),
-          )
-        else if (posts.isEmpty)
-          const EmptyState(
-            icon: LucideIcons.flame,
-            title: 'الكهف هادئ بعد',
-            subtitle: 'شارك أول لحظة من صندوق النشر بالأعلى',
-          ),
-      ];
-      // builder: تُبنى البطاقات الظاهرة فقط بدل كل المنشورات وصورها.
-      return NotificationListener<ScrollNotification>(
-        onNotification: (n) => _onScroll(n, snap.data?.length ?? 0),
-        child: ListView.builder(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 110),
-          itemCount: header.length + posts.length,
-          itemBuilder: (context, i) {
-            if (i < header.length) return header[i];
-            final post = posts[i - header.length];
-            return Padding(
-              key: ValueKey(post.id),
-              padding: const EdgeInsets.only(bottom: 14),
-              child: PostCard(
-                backend: backend,
-                me: me,
-                post: post,
-                pinned: post.id == pinned?.id,
               ),
-            );
-          },
+              const SizedBox(width: 10),
+              Round3D(
+                tooltip: 'نشر صورة',
+                ico: Ico.picture,
+                size: 42,
+                onPressed: () => onTap(ComposerStart.gallery),
+              ),
+              const SizedBox(width: 8),
+              Round3D(
+                tooltip: 'التقاط صورة ونشرها',
+                ico: Ico.camera,
+                size: 42,
+                onPressed: () => onTap(ComposerStart.camera),
+              ),
+            ],
+          ),
         ),
-      );
-    },
+      ],
+    ),
   );
 }
 
@@ -203,168 +232,207 @@ class StoriesBar extends StatelessWidget {
   final CaveUser me;
 
   @override
-  Widget build(BuildContext context) {
-    return StreamBuilder<List<Story>>(
-      stream: backend.stories(),
-      builder: (context, snap) {
-        final groups = groupStories(snap.data ?? const [], me);
-        return SizedBox(
-          height: 96,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            children: [
-              _StoryBubble(
-                name: 'قصتك',
+  Widget build(BuildContext context) => StreamBuilder<List<Story>>(
+    stream: backend.stories(),
+    builder: (context, snap) {
+      final groups = groupStories(snap.data ?? const [], me);
+      return SizedBox(
+        height: 86 + MediaQuery.textScalerOf(context).scale(22),
+        child: ListView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.fromLTRB(8, 4, 8, 6),
+          children: [
+            _StoryBubble(
+              name: 'قصتك',
+              avatar: CaveAvatar(
+                name: me.name,
                 avatarB64: me.avatarB64,
-                isAdd: true,
-                onTap: () => openStoryComposer(context, backend),
+                radius: 32,
               ),
-              for (final group in groups)
-                _StoryBubble(
+              add: true,
+              onTap: () => openStoryComposer(context, backend),
+            ),
+            for (final (i, group) in groups.indexed)
+              Appear(
+                key: ValueKey(group.first.authorId),
+                order: i,
+                scale: .7,
+                dy: 0,
+                curve: Curves.easeOutBack,
+                child: _StoryBubble(
                   name: group.first.authorId == me.id
                       ? 'قصصي'
                       : group.last.authorName,
-                  avatarB64: group.last.authorAvatarB64,
+                  count: group.length,
+                  avatar: CaveAvatar(
+                    name: group.last.authorName,
+                    avatarB64: group.last.authorAvatarB64,
+                    radius: 32,
+                  ),
                   onTap: () => openStories(context, backend, me, group),
                 ),
-            ],
-          ),
-        );
-      },
-    );
-  }
+              ),
+          ],
+        ),
+      );
+    },
+  );
 }
 
 class _StoryBubble extends StatelessWidget {
   const _StoryBubble({
     required this.name,
-    this.avatarB64,
-    this.isAdd = false,
+    required this.avatar,
     required this.onTap,
+    this.add = false,
+    this.count = 1,
   });
   final String name;
-  final String? avatarB64;
-  final bool isAdd;
+  final Widget avatar;
+  final bool add;
+  final int count;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsetsDirectional.only(end: 14),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(40),
-        child: Column(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(3),
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: isAdd
-                    ? null
-                    : const LinearGradient(
-                        colors: [CaveColors.mint, CaveColors.primary],
-                      ),
-                border: isAdd
-                    ? Border.all(color: CaveColors.line, width: 2)
-                    : null,
-              ),
-              child: Stack(
-                children: [
-                  CaveAvatar(name: name, avatarB64: avatarB64, radius: 30),
-                  if (isAdd)
-                    const PositionedDirectional(
-                      end: 0,
-                      bottom: 0,
-                      child: CircleAvatar(
-                        radius: 11,
-                        backgroundColor: CaveColors.primary,
-                        child: Icon(
-                          LucideIcons.plus,
-                          size: 14,
-                          color: Colors.white,
-                        ),
+  Widget build(BuildContext context) => InkWell(
+    onTap: onTap,
+    borderRadius: BorderRadius.circular(20),
+    child: SizedBox(
+      width: 86,
+      child: Column(
+        children: [
+          Stack(
+            children: [
+              if (add)
+                Padding(padding: const EdgeInsets.all(6), child: avatar)
+              else
+                StoryRing(count: count, child: avatar),
+              if (add)
+                PositionedDirectional(
+                  end: 2,
+                  bottom: 4,
+                  child: Container(
+                    width: 26,
+                    height: 26,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(color: context.c.surface, width: 2.5),
+                      gradient: const LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Color(0xFF4C9BFF), CaveColors.primary],
                       ),
                     ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 5),
-            SizedBox(
-              width: 68,
-              child: Text(
-                name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 12),
-              ),
-            ),
-          ],
-        ),
+                    child: const Icon(Icons.add, size: 18, color: Colors.white),
+                  ),
+                ),
+            ],
+          ),
+          Text(
+            name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+          ),
+        ],
       ),
-    );
-  }
+    ),
+  );
 }
 
 class NotificationsScreen extends StatelessWidget {
   const NotificationsScreen({super.key, required this.backend});
   final CaveBackend backend;
 
-  IconData _icon(String kind) => switch (kind) {
-    'like' => LucideIcons.heart,
-    'comment' => LucideIcons.messageCircle,
-    'reply' => LucideIcons.reply,
-    'mention' => LucideIcons.atSign,
-    'story' => LucideIcons.circlePlay,
-    'group' => LucideIcons.users,
-    'message' => LucideIcons.messagesSquare,
-    'call' => LucideIcons.phoneIncoming,
-    _ => LucideIcons.bell,
+  static Ico _ico(String kind) => switch (kind) {
+    'like' => Ico.heart,
+    'comment' || 'reply' || 'message' => Ico.chat,
+    'mention' => Ico.megaphone,
+    'story' => Ico.stories,
+    'group' => Ico.users,
+    'call' => Ico.phone,
+    _ => Ico.bell,
   };
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('الإشعارات'),
-        actions: [
-          TextButton(
-            onPressed: () => backend.markNotificationsRead(),
-            child: const Text('تعليم الكل كمقروء'),
-          ),
-        ],
-      ),
-      body: StreamBuilder<List<CaveNotification>>(
-        stream: backend.notifications(),
-        builder: (context, snap) {
-          final items = snap.data ?? [];
-          if (items.isEmpty) {
-            return const EmptyState(
-              icon: LucideIcons.bell,
-              title: 'لا إشعارات بعد',
-            );
-          }
-          return ListView.builder(
-            padding: const EdgeInsets.all(16),
-            itemCount: items.length,
-            itemBuilder: (context, i) {
-              final n = items[i];
-              return Card(
-                color: n.read ? null : CaveColors.mintSoft,
-                child: ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor: CaveColors.blueSoft,
-                    child: Icon(_icon(n.kind), color: CaveColors.primary),
-                  ),
-                  title: Text('${n.fromName} ${n.text}'),
-                  subtitle: Text(timeAgo(n.createdAt)),
-                ),
-              );
-            },
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: context.c.surface,
+    appBar: AppBar(
+      title: const Text('الإشعارات'),
+      actions: [
+        TextButton(
+          onPressed: () => attempt(context, backend.markNotificationsRead),
+          child: const Text('قراءة الكل'),
+        ),
+      ],
+    ),
+    body: StreamBuilder<List<CaveNotification>>(
+      stream: backend.notifications(),
+      builder: (context, snap) {
+        if (snap.hasError) {
+          return const CaveErrorState(message: 'تعذّر تحميل الإشعارات');
+        }
+        if (!snap.hasData) return const CaveLoading(rows: 7);
+        final items = snap.data!;
+        if (items.isEmpty) {
+          return const EmptyState(
+            ico: Ico.bell,
+            title: 'لا إشعارات بعد',
+            subtitle: 'تفاعلات أصدقائك وتعليقاتهم تظهر هنا',
           );
-        },
-      ),
-    );
-  }
+        }
+        return ListView.builder(
+          itemCount: items.length,
+          itemBuilder: (context, i) {
+            final n = items[i];
+            return Appear(
+              key: ValueKey(n.id),
+              order: i,
+              child: ListTile(
+                tileColor: n.read
+                    ? null
+                    : context.c.primaryContainer.withValues(alpha: .55),
+                leading: SizedBox(
+                  width: 54,
+                  child: Stack(
+                    children: [
+                      CaveAvatar(name: n.fromName, radius: 24),
+                      PositionedDirectional(
+                        end: 0,
+                        bottom: 0,
+                        child: Icon3D(_ico(n.kind), size: 25),
+                      ),
+                    ],
+                  ),
+                ),
+                title: Text.rich(
+                  TextSpan(
+                    text: '${n.fromName} ',
+                    style: const TextStyle(fontWeight: FontWeight.w800),
+                    children: [
+                      TextSpan(
+                        text: n.text,
+                        style: const TextStyle(fontWeight: FontWeight.w400),
+                      ),
+                    ],
+                  ),
+                ),
+                subtitle: Text(timeAgo(n.createdAt)),
+                trailing: n.read
+                    ? null
+                    : Container(
+                        width: 11,
+                        height: 11,
+                        decoration: BoxDecoration(
+                          color: context.c.primary,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+              ),
+            );
+          },
+        );
+      },
+    ),
+  );
 }

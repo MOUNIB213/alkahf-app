@@ -2,9 +2,27 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 
-/// أنيميشن بداية «الكهف» مثل فيديو منيب: كحلي داكن، جزيئات ذهبية
-/// تتجمع لتشكّل قوس الكهف المنسوج، ثم «الكهف» الذهبية و«مرحبًا بك»،
-/// ثم تذوب الطبقة لتظهر حقول الدخول تحتها.
+import 'motion.dart';
+import 'three_d.dart';
+
+/// شعار التطبيق: حرف «ك» مجسّم.
+class CaveLogo extends StatelessWidget {
+  const CaveLogo({super.key, this.size = 96});
+  final double size;
+  @override
+  Widget build(BuildContext context) => Image.asset(
+    'assets/branding/logo.png',
+    width: size,
+    height: size,
+    filterQuality: FilterQuality.medium,
+    semanticLabel: 'شعار الكهف',
+  );
+}
+
+const _orbit = [Ico.chat, Ico.heart, Ico.camera, Ico.phone, Ico.like, Ico.bell];
+
+/// موشن البداية: الأيقونات تنطلق من المركز، والشعار يدور ويستقر، ثم تنفتح
+/// دائرة تكشف ما تحتها.
 class CaveIntro extends StatefulWidget {
   const CaveIntro({super.key, required this.child});
   final Widget child;
@@ -14,21 +32,15 @@ class CaveIntro extends StatefulWidget {
 
 class _CaveIntroState extends State<CaveIntro>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _c;
+  late final _c =
+      AnimationController(
+          vsync: this,
+          duration: const Duration(milliseconds: 2600),
+        )
+        ..forward().whenComplete(() {
+          if (mounted) setState(() => _done = true);
+        });
   bool _done = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _c =
-        AnimationController(
-            vsync: this,
-            duration: const Duration(milliseconds: 3400),
-          )
-          ..forward().whenComplete(() {
-            if (mounted) setState(() => _done = true);
-          });
-  }
 
   @override
   void dispose() {
@@ -36,224 +48,174 @@ class _CaveIntroState extends State<CaveIntro>
     super.dispose();
   }
 
+  double _part(double from, double to, Curve curve) =>
+      curve.transform(((_c.value - from) / (to - from)).clamp(0, 1));
+
   @override
   Widget build(BuildContext context) {
-    final reduce = MediaQuery.of(context).disableAnimations;
-    if (reduce || _done) return widget.child;
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        // حقول الدخول تظهر تدريجيًا في آخر الأنيميشن
-        AnimatedBuilder(
-          animation: _c,
-          builder: (context, child) => Opacity(
-            opacity: ((_c.value - 0.72) / 0.28).clamp(0.0, 1.0),
-            child: child,
-          ),
-          child: widget.child,
-        ),
-        IgnorePointer(
-          child: AnimatedBuilder(
-            animation: _c,
-            builder: (context, _) {
-              final t = _c.value;
-              final fadeOut = 1 - ((t - 0.82) / 0.18).clamp(0.0, 1.0);
-              return Opacity(
-                opacity: fadeOut,
-                child: Container(
-                  color: const Color(0xFF050D1A),
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      CustomPaint(painter: _IntroPainter(t)),
-                      Align(
-                        alignment: const Alignment(0, 0.28),
-                        child: Opacity(
-                          opacity: ((t - 0.45) / 0.2).clamp(0.0, 1.0),
-                          child: Transform.translate(
-                            offset: Offset(
-                              0,
-                              18 * (1 - ((t - 0.45) / 0.2).clamp(0.0, 1.0)),
-                            ),
-                            child: const Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  'الكهف',
-                                  style: TextStyle(
-                                    fontSize: 58,
-                                    fontWeight: FontWeight.w900,
-                                    color: Color(0xFFF5B731),
-                                    shadows: [
-                                      Shadow(
-                                        color: Color(0x99F5B731),
-                                        blurRadius: 26,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                SizedBox(height: 6),
-                                Text(
-                                  'مرحبًا بك',
-                                  style: TextStyle(
-                                    fontSize: 26,
-                                    fontWeight: FontWeight.w700,
-                                    color: Color(0xFFFFD98A),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
+    if (_done || motionOff(context)) return widget.child;
+    return AnimatedBuilder(
+      animation: _c,
+      child: widget.child,
+      builder: (context, child) {
+        final open = _part(.80, 1, Curves.easeInCubic);
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            if (open > 0) child!,
+            // فوق أي Scaffold: بلا Material يظهر النص بخط النظام مسطّرًا.
+            ClipPath(
+              clipper: _Hole(open),
+              child: Material(child: _scene()),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _scene() {
+    final out = _part(.05, .5, Curves.easeOutBack);
+    final back = _part(.62, .80, Curves.easeInBack);
+    final logo = _part(.12, .52, Curves.elasticOut);
+    final name = _part(.34, .56, Curves.easeOutCubic);
+    return LiquidBackground(
+      child: Center(
+        child: SizedBox(
+          width: 320,
+          height: 480,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              for (final (i, ico) in _orbit.indexed)
+                Transform.translate(
+                  offset: Offset.fromDirection(
+                    i * 2 * pi / _orbit.length + _c.value * 1.6,
+                    138 * (out - back),
+                  ),
+                  child: Transform.scale(
+                    scale: (out - back).clamp(0, 1.2),
+                    child: Icon3D(ico, size: 50),
                   ),
                 ),
-              );
-            },
+              Transform(
+                alignment: Alignment.center,
+                transform: Matrix4.identity()
+                  ..setEntry(3, 2, .0016)
+                  ..rotateY((1 - _part(.12, .55, Curves.easeOutCubic)) * pi)
+                  ..scaleByDouble(logo, logo, 1, 1),
+                child: const CaveLogo(size: 124),
+              ),
+              Positioned(
+                bottom: 0,
+                child: Opacity(
+                  opacity: name,
+                  child: Transform.translate(
+                    offset: Offset(0, 22 * (1 - name)),
+                    child: const Text(
+                      'الكهف',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 40,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
-      ],
+      ),
     );
   }
 }
 
-class _IntroPainter extends CustomPainter {
-  _IntroPainter(this.t);
+class _Hole extends CustomClipper<Path> {
+  _Hole(this.t);
   final double t;
-
-  static final _rnd = Random(7);
-  // نقاط بداية الجزيئات متناثرة
-  static final _starts = [
-    for (var i = 0; i < 260; i++) Offset(_rnd.nextDouble(), _rnd.nextDouble()),
-  ];
-
-  /// نقاط على محيط قوس الكهف (قوس + جانبان) بإحداثيات نسبية.
-  static List<Offset> _archPoints() {
-    final pts = <Offset>[];
-    // القوس العلوي: نصف دائرة ممدودة
-    for (var i = 0; i < 150; i++) {
-      final a = pi * (i / 149); // من اليمين لليسار فوق
-      final r = 0.155 + 0.028 * ((i ~/ 15) % 3); // ثلاث طبقات نسيج
-      pts.add(Offset(0.5 + r * 1.25 * cos(a), 0.34 - r * 1.05 * sin(a)));
-    }
-    // الجانبان النازلان
-    for (var i = 0; i < 55; i++) {
-      final y = 0.34 + (i / 54) * 0.16;
-      final layer = 0.028 * ((i ~/ 8) % 3);
-      pts.add(Offset(0.5 - 0.194 - layer, y));
-      pts.add(Offset(0.5 + 0.194 + layer, y));
-    }
-    return pts;
-  }
-
-  static final _targets = _archPoints();
-  static const _stitchColors = [
-    Color(0xFFF5B731), // ذهبي
-    Color(0xFF1565D8), // مرجاني
-    Color(0xFF2EC4A6), // نعناعي
-    Color(0xFFFFD98A),
-  ];
-
   @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width, h = size.height;
-    // توهج خلفي دافئ
-    canvas.drawCircle(
-      Offset(w / 2, h * 0.32),
-      w * 0.42,
-      Paint()
-        ..color = const Color(0xFFF5B731).withValues(alpha: 0.10)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 60),
+  Path getClip(Size size) => Path()
+    ..fillType = PathFillType.evenOdd
+    ..addRect(Offset.zero & size)
+    ..addOval(
+      Rect.fromCircle(
+        center: size.center(Offset.zero),
+        radius: size.longestSide * .75 * t,
+      ),
     );
-    final n = min(_starts.length, _targets.length);
-    for (var i = 0; i < n; i++) {
-      final stagger = (i % 40) / 40 * 0.25;
-      final p = ((t - stagger) / 0.45).clamp(0.0, 1.0);
-      final e = Curves.easeOutCubic.transform(p);
-      final start = Offset(_starts[i].dx * w, _starts[i].dy * h);
-      final target = Offset(_targets[i].dx * w, _targets[i].dy * h);
-      // مسار منحني دوّار نحو الهدف
-      final mid = Offset.lerp(start, target, e)!;
-      final swirl = sin(e * pi) * 26;
-      final pos = mid + Offset(swirl * cos(i * 1.3), swirl * sin(i * 1.3));
-      final color = _stitchColors[i % _stitchColors.length];
-      if (p < 1) {
-        // جزيء ذهبي متوهج أثناء الطيران
-        canvas.drawCircle(
-          pos,
-          1.6 + 1.4 * sin(e * pi),
-          Paint()
-            ..color = const Color(0xFFFFD98A).withValues(alpha: 0.9)
-            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2),
-        );
-      } else {
-        // غرزة نسيج على شكل V عند الوصول
-        final paint = Paint()
-          ..color = color
-          ..strokeWidth = 3.2
-          ..strokeCap = StrokeCap.round;
-        canvas.drawLine(
-          pos + const Offset(-4, -4),
-          pos + const Offset(0, 3),
-          paint,
-        );
-        canvas.drawLine(
-          pos + const Offset(0, 3),
-          pos + const Offset(4, -4),
-          paint,
-        );
-      }
-    }
-    // فقاعتا دردشة ذهبيتان داخل القوس تظهران بعد اكتماله
-    final bubbleP = ((t - 0.5) / 0.2).clamp(0.0, 1.0);
-    if (bubbleP > 0) {
-      final paint = Paint()
-        ..color = const Color(0xFFF5B731).withValues(alpha: bubbleP)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.6;
-      final c = Offset(w / 2, h * 0.36);
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromCenter(
-            center: c + const Offset(-26, -8),
-            width: 52,
-            height: 36,
+  @override
+  bool shouldReclip(_Hole old) => old.t != t;
+}
+
+/// أثناء انتظار الحساب: الشعار ينبض بلا تأخير مصطنع.
+class SplashWait extends StatelessWidget {
+  const SplashWait({super.key});
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: LiquidBackground(
+      child: Center(
+        child: Semantics(
+          label: 'جارٍ فتح التطبيق',
+          child: Ripples(
+            size: 300,
+            child: Loop(
+              duration: const Duration(milliseconds: 1500),
+              child: const CaveLogo(size: 116),
+              builder: (_, t, child) => Transform.scale(
+                scale: 1 + .05 * sin(t * 2 * pi),
+                child: child,
+              ),
+            ),
           ),
-          const Radius.circular(12),
         ),
-        paint,
-      );
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromCenter(
-            center: c + const Offset(28, 22),
-            width: 52,
-            height: 36,
-          ),
-          const Radius.circular(12),
+      ),
+    ),
+  );
+}
+
+/// أيقونات ثلاثية الأبعاد تسبح حول [child]، أعلى شاشة الدخول.
+class OrbitScene extends StatelessWidget {
+  const OrbitScene({super.key, required this.child, this.icons = _orbit});
+  final Widget child;
+  final List<Ico> icons;
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: 230,
+    child: LayoutBuilder(
+      builder: (context, box) => Loop(
+        duration: const Duration(seconds: 18),
+        still: .04,
+        child: child,
+        builder: (context, t, child) => Stack(
+          alignment: Alignment.center,
+          children: [
+            // خلف الشعار ثم أمامه: مدار مائل بعمق حقيقي.
+            for (final front in [false, true]) ...[
+              if (front) child!,
+              for (final (i, ico) in icons.indexed)
+                if (_at(i, t).$2 >= 0 == front) _icon(ico, _at(i, t), box),
+            ],
+          ],
         ),
-        paint,
-      );
-      final dot = Paint()
-        ..color = const Color(0xFFFFD98A).withValues(alpha: bubbleP);
-      for (var i = -1; i <= 1; i++) {
-        canvas.drawCircle(c + Offset(-26 + i * 13.0, -8), 3, dot);
-        canvas.drawCircle(c + Offset(28 + i * 13.0, 22), 3, dot);
-      }
-    }
-    // غبار ذهبي متناثر دائم
-    for (var i = 0; i < 70; i++) {
-      final x = ((i * 137.5) % 100) / 100 * w;
-      final y = ((i * 89.3 + t * 40) % 100) / 100 * h;
-      canvas.drawCircle(
-        Offset(x, y),
-        1.1,
-        Paint()..color = const Color(0xFFFFD98A).withValues(alpha: 0.35),
-      );
-    }
+      ),
+    ),
+  );
+
+  (double, double) _at(int i, double t) {
+    final a = (t + i / icons.length) * 2 * pi;
+    return (cos(a), sin(a));
   }
 
-  @override
-  bool shouldRepaint(_IntroPainter old) => old.t != t;
+  Widget _icon(Ico ico, (double, double) at, BoxConstraints box) {
+    final (x, z) = at;
+    final near = (z + 1) / 2;
+    return Transform.translate(
+      offset: Offset(x * min(box.maxWidth * .40, 190), 68 * z),
+      child: Opacity(
+        opacity: .55 + .45 * near,
+        child: Icon3D(ico, size: 34 + 24 * near),
+      ),
+    );
+  }
 }

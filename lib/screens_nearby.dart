@@ -7,7 +7,6 @@ import 'package:nearby_connections/nearby_connections.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import 'models.dart';
-import 'theme.dart';
 import 'ui.dart';
 
 /// «قريب بلا نت»: رسائل مباشرة بين جهازين قريبين عبر Nearby Connections
@@ -71,27 +70,38 @@ class _NearbyScreenState extends State<NearbyScreen> {
     if (!mounted) return;
     showDialog<void>(
       context: context,
+      barrierDismissible: false,
       builder: (ctx) => AlertDialog(
-        title: Text('طلب اتصال من ${info.endpointName}'),
+        icon: const Icon3D(Ico.link, size: 58),
+        title: Text(
+          'طلب اتصال من ${info.endpointName}',
+          textAlign: TextAlign.center,
+        ),
         content: Text(
           'رمز التحقق: ${info.authenticationToken}\n'
           'تأكد أنه نفسه على جهاز صديقك قبل القبول.',
+          textAlign: TextAlign.center,
         ),
+        actionsAlignment: MainAxisAlignment.center,
         actions: [
-          TextButton(
+          Button3D(
+            'رفض',
+            small: true,
+            tone: Tone.plain,
             onPressed: () {
               _nearby.rejectConnection(id);
               Navigator.pop(ctx);
             },
-            child: const Text('رفض'),
           ),
-          FilledButton(
+          Button3D(
+            'قبول',
+            small: true,
+            tone: Tone.confirm,
             onPressed: () {
               _nearby.acceptConnection(id, onPayLoadRecieved: _onPayload);
               setState(() => _connectedName = info.endpointName);
               Navigator.pop(ctx);
             },
-            child: const Text('قبول'),
           ),
         ],
       ),
@@ -103,7 +113,7 @@ class _NearbyScreenState extends State<NearbyScreen> {
     setState(() {
       if (status == Status.CONNECTED) {
         _connectedId = id;
-        _status = 'متصل بلا إنترنت ✅ اكتب رسالتك.';
+        _status = 'متصل بلا إنترنت، اكتب رسالتك.';
         _nearby.stopDiscovery();
         _discovering = false;
       } else {
@@ -228,162 +238,144 @@ class _NearbyScreenState extends State<NearbyScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final connected = _connectedId != null;
-    return Scaffold(
-      appBar: AppBar(title: const Text('قريب بلا نت')),
-      body: Column(
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('قريب بلا نت')),
+    body: _connectedId == null && _msgs.isEmpty ? _radar() : _chat(),
+  );
+
+  /// الدوائر تتحرك فقط أثناء إعلان أو بحث فعلي.
+  Widget _radar() => ListView(
+    padding: const EdgeInsets.fromLTRB(20, 10, 20, 28),
+    children: [
+      Center(
+        child: Ripples(
+          color: context.c.primary,
+          active: _advertising || _discovering,
+          child: const Icon3D(Ico.antenna, size: 112),
+        ),
+      ),
+      const Text(
+        'رسائل مباشرة بين جهازين قريبين، بلا إنترنت وبلا خادم.',
+        textAlign: TextAlign.center,
+        style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+      ),
+      const SizedBox(height: 8),
+      Text(
+        _status,
+        textAlign: TextAlign.center,
+        style: TextStyle(color: context.muted, fontSize: 16),
+      ),
+      const SizedBox(height: 22),
+      Row(
+        spacing: 12,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
-            child: Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Row(
-                      children: [
-                        Icon(LucideIcons.bluetooth, color: CaveColors.primary),
-                        SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            'رسائل مباشرة بين جهازين قريبين، بلا إنترنت وبلا خادم.',
-                            style: TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      _status,
-                      style: const TextStyle(color: CaveColors.muted),
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: FilledButton.icon(
-                            onPressed: _busy || _advertising || connected
-                                ? null
-                                : _advertise,
-                            icon: const Icon(LucideIcons.bluetooth),
-                            label: Text(
-                              _advertising ? 'ظاهر الآن' : 'أظهر نفسي',
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: _busy || _discovering || connected
-                                ? null
-                                : _discover,
-                            icon: const Icon(LucideIcons.bluetoothSearching),
-                            label: Text(
-                              _discovering ? 'جارٍ البحث…' : 'ابحث عن صديق',
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    if (_found.isNotEmpty && !connected) ...[
-                      const SizedBox(height: 12),
-                      for (final e in _found.entries)
-                        ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          leading: const CircleAvatar(
-                            backgroundColor: Color(0xFFE7F0FD),
-                            child: Icon(
-                              LucideIcons.user,
-                              color: CaveColors.primary,
-                            ),
-                          ),
-                          title: Text(
-                            e.value,
-                            style: const TextStyle(fontWeight: FontWeight.w800),
-                          ),
-                          trailing: FilledButton(
-                            onPressed: () => _connect(e.key, e.value),
-                            child: const Text('اتصل'),
-                          ),
-                        ),
-                    ],
-                  ],
-                ),
-              ),
+          Expanded(
+            child: Button3D(
+              _advertising ? 'ظاهر الآن' : 'أظهر نفسي',
+              ico: Ico.wave,
+              onPressed: _busy || _advertising ? null : _advertise,
             ),
           ),
           Expanded(
-            child: _msgs.isEmpty
-                ? const Center(
-                    child: Text(
-                      'لا رسائل بعد في هذه الجلسة القريبة.',
-                      style: TextStyle(color: CaveColors.muted),
-                    ),
-                  )
-                : ListView.builder(
-                    padding: const EdgeInsets.all(18),
-                    itemCount: _msgs.length,
-                    itemBuilder: (_, i) {
-                      final m = _msgs[i];
-                      return Align(
-                        alignment: m.mine
-                            ? AlignmentDirectional.centerStart
-                            : AlignmentDirectional.centerEnd,
-                        child: Container(
-                          margin: const EdgeInsets.only(bottom: 8),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 10,
-                          ),
-                          constraints: const BoxConstraints(maxWidth: 300),
-                          decoration: BoxDecoration(
-                            color: m.mine
-                                ? CaveColors.primary
-                                : CaveColors.surface,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(color: CaveColors.line),
-                          ),
-                          child: Text(
-                            m.text,
-                            style: TextStyle(
-                              color: m.mine ? Colors.white : CaveColors.ink,
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-          ),
-          SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 6, 14, 12),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _input,
-                      enabled: connected,
-                      decoration: InputDecoration(
-                        hintText: connected
-                            ? 'رسالة إلى ${_connectedName ?? 'صديقك'} بلا نت…'
-                            : 'اتصل أولًا لكتابة رسالة',
-                      ),
-                      onSubmitted: (_) => _send(),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  IconButton.filled(
-                    onPressed: connected ? _send : null,
-                    icon: const Icon(LucideIcons.send),
-                  ),
-                ],
-              ),
+            child: Button3D(
+              _discovering ? 'جارٍ البحث…' : 'ابحث',
+              ico: Ico.search,
+              tone: Tone.plain,
+              onPressed: _busy || _discovering ? null : _discover,
             ),
           ),
         ],
       ),
+      const SizedBox(height: 14),
+      for (final e in _found.entries)
+        Appear(
+          key: ValueKey(e.key),
+          child: ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: CaveAvatar(name: e.value, radius: 26),
+            title: Text(e.value),
+            trailing: Button3D(
+              'اتصل',
+              small: true,
+              tone: Tone.mint,
+              onPressed: () => _connect(e.key, e.value),
+            ),
+          ),
+        ),
+    ],
+  );
+
+  Widget _chat() {
+    final connected = _connectedId != null;
+    return Column(
+      children: [
+        Material(
+          color: context.c.surface,
+          child: ListTile(
+            leading: Icon3D(connected ? Ico.link : Ico.warning, size: 32),
+            title: Text(_connectedName ?? 'صديقك'),
+            subtitle: Text(_status),
+          ),
+        ),
+        Expanded(
+          child: ListView.builder(
+            reverse: true,
+            padding: const EdgeInsets.all(14),
+            itemCount: _msgs.length,
+            itemBuilder: (context, i) {
+              final m = _msgs[_msgs.length - 1 - i];
+              return Align(
+                alignment: m.mine
+                    ? AlignmentDirectional.centerStart
+                    : AlignmentDirectional.centerEnd,
+                child: Container(
+                  margin: const EdgeInsets.only(bottom: 7),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 15,
+                    vertical: 10,
+                  ),
+                  constraints: const BoxConstraints(maxWidth: 300),
+                  decoration: BoxDecoration(
+                    color: m.mine ? CaveColors.primary : context.c.surface,
+                    borderRadius: BorderRadius.circular(21),
+                  ),
+                  child: Text(
+                    m.text,
+                    style: TextStyle(
+                      color: m.mine ? Colors.white : context.ink,
+                      fontSize: 16,
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        ComposerBar(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _input,
+                enabled: connected,
+                decoration: InputDecoration(
+                  hintText: connected
+                      ? 'رسالة إلى ${_connectedName ?? 'صديقك'} بلا نت…'
+                      : 'اتصل أولًا لكتابة رسالة',
+                ),
+                onSubmitted: (_) => _send(),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Round3D(
+              tooltip: 'إرسال',
+              icon: LucideIcons.sendHorizontal,
+              tone: Tone.primary,
+              size: 48,
+              onPressed: connected ? _send : null,
+            ),
+          ],
+        ),
+      ],
     );
   }
 }

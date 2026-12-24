@@ -1,11 +1,9 @@
 import 'package:alkahf/local_backend.dart';
 import 'package:alkahf/main.dart';
 import 'package:alkahf/models.dart';
-import 'package:alkahf/theme.dart';
 import 'package:alkahf/ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -31,7 +29,7 @@ void main() {
           body: ListView(
             children: [
               const CaveLoading(),
-              const EmptyState(icon: LucideIcons.compass, title: 'فارغ'),
+              const EmptyState(ico: Ico.explore, title: 'فارغ'),
               CaveErrorState(
                 message: 'انقطع الاتصال',
                 onRetry: () => retried = true,
@@ -43,7 +41,12 @@ void main() {
     );
     expect(find.text('جارٍ التحميل…'), findsOneWidget);
     expect(find.text('فارغ'), findsOneWidget);
-    await tester.ensureVisible(find.text('إعادة المحاولة'));
+    // حالات التصميم الجديد أطول، فالزر أسفل ما يبنيه ListView أول مرة.
+    await tester.scrollUntilVisible(
+      find.text('إعادة المحاولة'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.pump();
     await tester.tap(find.text('إعادة المحاولة'));
     expect(retried, isTrue);

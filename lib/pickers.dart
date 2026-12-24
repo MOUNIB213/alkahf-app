@@ -3,7 +3,6 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'backend.dart';
 import 'models.dart';
-import 'theme.dart';
 import 'ui.dart';
 
 /// اختيار أعضاء: الجمهور المحدد، المقربون، إخفاء القصص، إشارة، إضافة لمجموعة.
@@ -15,17 +14,16 @@ Future<List<CaveUser>?> pickMembers(
   Set<String> selected = const {},
   Set<String> exclude = const {},
   bool single = false,
-}) => Navigator.push<List<CaveUser>>(
+}) => go<List<CaveUser>>(
   context,
-  MaterialPageRoute(
-    builder: (_) => _MemberPicker(
-      backend: backend,
-      title: title,
-      selected: selected,
-      exclude: exclude,
-      single: single,
-    ),
+  _MemberPicker(
+    backend: backend,
+    title: title,
+    selected: selected,
+    exclude: exclude,
+    single: single,
   ),
+  up: true,
 );
 
 class _MemberPicker extends StatefulWidget {
@@ -45,92 +43,165 @@ class _MemberPicker extends StatefulWidget {
 }
 
 class _MemberPickerState extends State<_MemberPicker> {
-  late final _selected = {...widget.selected};
-  String _query = '';
+  late Set<String> _selected = widget.selected;
 
   @override
-  Widget build(BuildContext context) {
-    final myId = widget.backend.currentUser?.id;
-    return StreamBuilder<List<CaveUser>>(
-      stream: widget.backend.users(),
-      builder: (context, snap) {
-        final all = [
-          for (final u in snap.data ?? const <CaveUser>[])
-            if (u.id != myId && !widget.exclude.contains(u.id)) u,
-        ];
-        final shown = all.where((u) => u.name.contains(_query.trim())).toList();
-        return Scaffold(
-          appBar: AppBar(
-            title: Text(widget.title),
-            actions: [
-              if (!widget.single)
-                TextButton(
+  Widget build(BuildContext context) => StreamBuilder<List<CaveUser>>(
+    stream: widget.backend.users(),
+    builder: (context, snap) {
+      final myId = widget.backend.currentUser?.id;
+      final all = [
+        for (final u in snap.data ?? const <CaveUser>[])
+          if (u.id != myId && !widget.exclude.contains(u.id)) u,
+      ];
+      return Scaffold(
+        backgroundColor: context.c.surface,
+        appBar: AppBar(
+          title: Text(widget.title),
+          actions: [
+            if (!widget.single)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(end: 12),
+                child: Button3D(
+                  'تم (${_selected.length})',
+                  small: true,
                   onPressed: () => Navigator.pop(context, [
                     for (final u in all)
                       if (_selected.contains(u.id)) u,
                   ]),
-                  child: Text('تم (${_selected.length})'),
                 ),
-            ],
+              ),
+          ],
+        ),
+        body: snap.hasError
+            ? const CaveErrorState(message: 'تعذّر تحميل الأعضاء')
+            : !snap.hasData
+            ? const CaveLoading(label: 'جارٍ تحميل الأعضاء…', rows: 6)
+            : MemberChooser(
+                users: all,
+                selected: _selected,
+                onTap: widget.single
+                    ? (u) => Navigator.pop(context, [u])
+                    : null,
+                onChanged: (s) => setState(() => _selected = s),
+              ),
+      );
+    },
+  );
+}
+
+/// قائمة أعضاء مع بحث، والمختارون في صف أعلاها.
+class MemberChooser extends StatefulWidget {
+  const MemberChooser({
+    super.key,
+    required this.users,
+    required this.selected,
+    required this.onChanged,
+    this.onTap,
+  });
+  final List<CaveUser> users;
+  final Set<String> selected;
+  final ValueChanged<Set<String>> onChanged;
+
+  /// اختيار عضو واحد فورًا بدل التحديد.
+  final ValueChanged<CaveUser>? onTap;
+  @override
+  State<MemberChooser> createState() => _MemberChooserState();
+}
+
+class _MemberChooserState extends State<MemberChooser> {
+  String _query = '';
+
+  void _toggle(String id) {
+    final next = {...widget.selected};
+    next.contains(id) ? next.remove(id) : next.add(id);
+    widget.onChanged(next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = [
+      for (final u in widget.users)
+        if (u.name.contains(_query.trim())) u,
+    ];
+    final chosen = [
+      for (final u in widget.users)
+        if (widget.selected.contains(u.id)) u,
+    ];
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+          child: TextField(
+            onChanged: (v) => setState(() => _query = v),
+            decoration: const InputDecoration(
+              hintText: 'ابحث بالاسم…',
+              prefixIcon: Icon(LucideIcons.search),
+            ),
           ),
-          body: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                child: TextField(
-                  onChanged: (v) => setState(() => _query = v),
-                  decoration: const InputDecoration(
-                    hintText: 'ابحث بالاسم…',
-                    prefixIcon: Icon(LucideIcons.search),
+        ),
+        AnimatedSize(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          child: widget.onTap != null || chosen.isEmpty
+              ? const SizedBox(width: double.infinity)
+              : SizedBox(
+                  height: 66,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    children: [
+                      for (final u in chosen)
+                        Appear(
+                          key: ValueKey(u.id),
+                          scale: .5,
+                          dy: 0,
+                          curve: Curves.easeOutBack,
+                          child: IconButton(
+                            tooltip: 'إزالة ${u.name}',
+                            onPressed: () => _toggle(u.id),
+                            icon: CaveAvatar(
+                              name: u.name,
+                              avatarB64: u.avatarB64,
+                              radius: 24,
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
-              ),
-              Expanded(
-                child: snap.hasError
-                    ? const CaveErrorState(message: 'تعذّر تحميل الأعضاء')
-                    : !snap.hasData
-                    ? const CaveLoading(label: 'جارٍ تحميل الأعضاء…')
-                    : shown.isEmpty
-                    ? const EmptyState(
-                        icon: LucideIcons.users,
-                        title: 'لا أحد هنا',
-                      )
-                    : ListView.builder(
-                        itemCount: shown.length,
-                        itemBuilder: (context, i) {
-                          final u = shown[i];
-                          final avatar = CaveAvatar(
-                            name: u.name,
-                            avatarB64: u.avatarB64,
-                          );
-                          final name = Text(
-                            u.name,
-                            style: const TextStyle(fontWeight: FontWeight.w700),
-                          );
-                          if (widget.single) {
-                            return ListTile(
-                              leading: avatar,
-                              title: name,
-                              onTap: () => Navigator.pop(context, [u]),
-                            );
-                          }
-                          return CheckboxListTile(
-                            value: _selected.contains(u.id),
-                            onChanged: (v) => setState(
-                              () => v == true
-                                  ? _selected.add(u.id)
-                                  : _selected.remove(u.id),
-                            ),
-                            secondary: avatar,
-                            title: name,
-                          );
-                        },
-                      ),
-              ),
-            ],
-          ),
-        );
-      },
+        ),
+        Expanded(
+          child: shown.isEmpty
+              ? const EmptyState(ico: Ico.users, title: 'لا أحد هنا')
+              : ListView.builder(
+                  itemCount: shown.length,
+                  itemBuilder: (context, i) {
+                    final u = shown[i];
+                    final avatar = CaveAvatar(
+                      name: u.name,
+                      avatarB64: u.avatarB64,
+                      radius: 24,
+                      online: u.isOnline,
+                    );
+                    if (widget.onTap != null) {
+                      return ListTile(
+                        leading: avatar,
+                        title: Text(u.name),
+                        onTap: () => widget.onTap!(u),
+                      );
+                    }
+                    return CheckboxListTile(
+                      value: widget.selected.contains(u.id),
+                      onChanged: (_) => _toggle(u.id),
+                      secondary: avatar,
+                      title: Text(u.name),
+                      checkboxShape: const CircleBorder(),
+                    );
+                  },
+                ),
+        ),
+      ],
     );
   }
 }
@@ -149,66 +220,13 @@ Future<void> editPrivateList(
     title: title,
     selected: current.toSet(),
   );
-  if (picked == null) return;
-  try {
-    await backend.setPrivateList(list, [for (final u in picked) u.id]);
-    if (context.mounted) showCaveOk(context, 'حُفظت القائمة');
-  } catch (e) {
-    if (context.mounted) showCaveError(context, e);
-  }
+  if (picked == null || !context.mounted) return;
+  await attempt(
+    context,
+    () => backend.setPrivateList(list, [for (final u in picked) u.id]),
+    done: 'حُفظت القائمة',
+  );
 }
-
-/// اختيار رمز تفاعل.
-Future<String?> pickReaction(BuildContext context) =>
-    showModalBottomSheet<String>(
-      context: context,
-      builder: (context) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: [
-              for (final e in caveReactions)
-                IconButton(
-                  icon: Text(e, style: const TextStyle(fontSize: 28)),
-                  onPressed: () => Navigator.pop(context, e),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-
-const caveReactions = ['❤️', '😂', '👍', '😮', '😢'];
-
-Future<bool> confirmCave(
-  BuildContext context,
-  String title, {
-  String? body,
-  String action = 'تأكيد',
-  bool danger = false,
-}) async =>
-    await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(title),
-        content: body == null ? null : Text(body),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('إلغاء'),
-          ),
-          FilledButton(
-            style: danger
-                ? FilledButton.styleFrom(backgroundColor: CaveColors.danger)
-                : null,
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(action),
-          ),
-        ],
-      ),
-    ) ??
-    false;
 
 /// بلاغ إلى المدير. لا يعرف المبلَّغ عنه من أبلغ.
 Future<void> showReportSheet(
@@ -272,12 +290,11 @@ class _ReportSheetState extends State<_ReportSheet> {
       await widget.onSend(_reason, _note.text);
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
-      if (mounted) {
-        setState(() {
-          _busy = false;
-          _error = '$e';
-        });
-      }
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = '$e';
+      });
     }
   }
 
@@ -285,22 +302,34 @@ class _ReportSheetState extends State<_ReportSheet> {
   Widget build(BuildContext context) => SafeArea(
     child: SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
-        18,
-        18,
-        18,
+        20,
+        0,
+        20,
         18 + MediaQuery.viewInsetsOf(context).bottom,
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            'الإبلاغ عن ${Report.kinds[widget.kind] ?? 'محتوى'}',
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+          Row(
+            children: [
+              const Icon3D(Ico.flag, size: 40),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  'الإبلاغ عن ${Report.kinds[widget.kind] ?? 'محتوى'}',
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 14),
           Wrap(
             spacing: 8,
+            runSpacing: 4,
             children: [
               for (final e in Report.reasons.entries)
                 ChoiceChip(
@@ -310,29 +339,27 @@ class _ReportSheetState extends State<_ReportSheet> {
                 ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           TextField(
             controller: _note,
             maxLength: 500,
             maxLines: 2,
             decoration: const InputDecoration(hintText: 'توضيح (اختياري)'),
           ),
-          const Text(
+          Text(
             'يُرسل إلى المدير اسمك ونسخة قصيرة من النص. لا يُخبَر الطرف الآخر.',
-            style: TextStyle(color: CaveColors.muted, fontSize: 12.5),
+            style: TextStyle(color: context.muted, fontSize: 13),
           ),
           if (_error != null)
             Padding(
               padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                _error!,
-                style: const TextStyle(color: CaveColors.danger),
-              ),
+              child: Text(_error!, style: TextStyle(color: context.c.error)),
             ),
-          const SizedBox(height: 12),
-          FilledButton(
-            onPressed: _busy ? null : _send,
-            child: Text(_busy ? 'جارٍ الإرسال…' : 'أرسل البلاغ'),
+          const SizedBox(height: 14),
+          Button3D(
+            _busy ? 'جارٍ الإرسال…' : 'أرسل البلاغ',
+            busy: _busy,
+            onPressed: _send,
           ),
         ],
       ),

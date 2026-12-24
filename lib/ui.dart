@@ -1,71 +1,38 @@
-import 'dart:convert';
 import 'dart:math';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import 'media.dart';
+import 'motion.dart';
 import 'theme.dart';
+import 'three_d.dart';
 
-/// ذاكرة لآخر الوسائط المفكوكة: كان كل إعادة بناء تفك الصورة من جديد وتعطي
-/// Image.memory بايتات مختلفة، فتُرسم من الصفر وتومض أثناء التمرير.
-final _decoded = <String, Uint8List>{};
-int _decodedSize = 0;
-const _decodedLimit = 24 * 1024 * 1024;
+export 'media.dart';
+export 'motion.dart';
+export 'theme.dart';
+export 'three_d.dart';
 
-Uint8List? b64Bytes(String? b64) {
-  if (b64 == null || b64.isEmpty) return null;
-  final hit = _decoded.remove(b64);
-  if (hit != null) return _decoded[b64] = hit;
+Future<T?> go<T>(BuildContext context, Widget screen, {bool up = false}) =>
+    Navigator.push<T>(
+      context,
+      MaterialPageRoute(builder: (_) => screen, fullscreenDialog: up),
+    );
+
+/// ينفّذ عملية ويعرض خطأها، أو [done] عند نجاحها. تعيد true عند النجاح.
+Future<bool> attempt(
+  BuildContext context,
+  Future<void> Function() action, {
+  String? done,
+}) async {
   try {
-    final bytes = base64Decode(b64);
-    _decoded[b64] = bytes;
-    _decodedSize += bytes.length;
-    while (_decodedSize > _decodedLimit && _decoded.length > 1) {
-      _decodedSize -= _decoded.remove(_decoded.keys.first)!.length;
-    }
-    return bytes;
-  } catch (_) {
-    return null;
+    await action();
+    if (done != null && context.mounted) showCaveOk(context, done);
+    return true;
+  } catch (e) {
+    if (context.mounted) showCaveError(context, e);
+    return false;
   }
-}
-
-/// اختيار صورة مضغوطة وتحويلها base64 (حد Firestore 1MB للوثيقة).
-Future<String?> pickImageB64({bool camera = false}) async {
-  final file = await ImagePicker().pickImage(
-    source: camera ? ImageSource.camera : ImageSource.gallery,
-    maxWidth: 1080,
-    maxHeight: 1080,
-    imageQuality: 68,
-  );
-  if (file == null) return null;
-  final bytes = await file.readAsBytes();
-  if (bytes.length > 480000) {
-    throw 'الصورة كبيرة جدًا حتى بعد الضغط، اختر صورة أصغر';
-  }
-  return base64Encode(bytes);
-}
-
-/// عدة صور مضغوطة. حد الوثيقة لكل صورة على حدة: كل صورة في وثيقتها.
-Future<List<String>> pickImagesB64(int limit) async {
-  if (limit == 1) return [?await pickImageB64()];
-  final files = await ImagePicker().pickMultiImage(
-    maxWidth: 1080,
-    maxHeight: 1080,
-    imageQuality: 68,
-    limit: limit,
-  );
-  final out = <String>[];
-  // بعض أجهزة أندرويد تتجاهل limit.
-  for (final file in files.take(limit)) {
-    final bytes = await file.readAsBytes();
-    if (bytes.length > 480000) {
-      throw 'إحدى الصور كبيرة جدًا حتى بعد الضغط، اختر صورة أصغر';
-    }
-    out.add(base64Encode(bytes));
-  }
-  return out;
 }
 
 class CaveAvatar extends StatelessWidget {
@@ -81,58 +48,92 @@ class CaveAvatar extends StatelessWidget {
   final double radius;
   final bool online;
 
+  static const _fills = [
+    [Color(0xFF5CB8FF), Color(0xFF1B6FE8)],
+    [Color(0xFF55DDC2), Color(0xFF178F78)],
+    [Color(0xFF4A6FAE), Color(0xFF0A1F44)],
+    [Color(0xFF7FA6C9), Color(0xFF3C6087)],
+  ];
+
   @override
   Widget build(BuildContext context) {
     final bytes = b64Bytes(avatarB64);
-    final initial = name.trim().isEmpty ? '؟' : name.trim().characters.first;
-    return Stack(
-      children: [
-        CircleAvatar(
-          radius: radius,
-          backgroundColor: CaveColors.navy,
-          backgroundImage: bytes == null ? null : MemoryImage(bytes),
-          child: bytes == null
-              ? Text(
-                  initial,
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: radius * 0.8,
-                    fontWeight: FontWeight.w800,
-                  ),
-                )
-              : null,
-        ),
-        if (online)
-          PositionedDirectional(
-            end: 0,
-            bottom: 0,
-            child: Container(
-              width: radius * 0.55,
-              height: radius * 0.55,
-              decoration: BoxDecoration(
-                color: CaveColors.confirm,
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: Theme.of(context).colorScheme.surface,
-                  width: 2,
+    // لا تكبر النقطة مع الصور الكبيرة، وتبقى على حافة الدائرة.
+    final dot = (radius * .58).clamp(12.0, 24.0);
+    final edge = max(0.0, radius * .29 - dot / 2);
+    final trimmed = name.trim();
+    final initial = trimmed.isEmpty ? '؟' : trimmed.characters.first;
+    final fill = _fills[trimmed.runes.fold(0, (a, b) => a + b) % _fills.length];
+    return Semantics(
+      label: online ? 'متصل الآن' : null,
+      child: Stack(
+        children: [
+          Container(
+            width: radius * 2,
+            height: radius * 2,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: fill,
+              ),
+              image: bytes == null
+                  ? null
+                  : DecorationImage(
+                      image: MemoryImage(bytes),
+                      fit: BoxFit.cover,
+                    ),
+            ),
+            child: bytes == null
+                ? ExcludeSemantics(
+                    child: Text(
+                      initial,
+                      textScaler: TextScaler.noScaling,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: radius * .85,
+                        height: 1.25,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  )
+                : null,
+          ),
+          if (online)
+            PositionedDirectional(
+              end: edge,
+              bottom: edge,
+              child: Container(
+                width: dot,
+                height: dot,
+                decoration: BoxDecoration(
+                  color: CaveColors.mint,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: context.c.surface, width: 2.5),
                 ),
               ),
             ),
-          ),
-      ],
+        ],
+      ),
     );
   }
 }
 
 String timeAgo(int ms) {
   if (ms == 0) return '';
-  final diff = DateTime.now().millisecondsSinceEpoch - ms;
-  final minutes = diff ~/ 60000;
+  final minutes = (DateTime.now().millisecondsSinceEpoch - ms) ~/ 60000;
   if (minutes < 1) return 'الآن';
   if (minutes < 60) return 'قبل $minutes د';
   final hours = minutes ~/ 60;
   if (hours < 24) return 'قبل $hours س';
-  return 'قبل ${hours ~/ 24} يوم';
+  return switch (hours ~/ 24) {
+    1 => 'أمس',
+    2 => 'قبل يومين',
+    final d && <= 10 => 'قبل $d أيام',
+    final d => 'قبل $d يومًا',
+  };
 }
 
 String membersLabel(int n) => switch (n) {
@@ -143,311 +144,154 @@ String membersLabel(int n) => switch (n) {
   _ => '$n عضوًا',
 };
 
-void showCaveError(BuildContext context, Object error) {
-  final msg = error.toString().replaceFirst('Exception: ', '');
-  ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(
-      content: Row(
-        children: [
-          const Icon(LucideIcons.circleAlert, color: Colors.white, size: 20),
-          const SizedBox(width: 10),
-          Expanded(child: Text(msg)),
-        ],
-      ),
-      backgroundColor: CaveColors.danger,
-    ),
-  );
-}
+void _toast(BuildContext context, Ico ico, String text) =>
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Row(
+            children: [
+              Icon3D(ico, size: 28),
+              const SizedBox(width: 12),
+              Expanded(child: Text(text)),
+            ],
+          ),
+        ),
+      );
 
-void showCaveOk(BuildContext context, String msg) {
-  ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(
-      content: Row(
-        children: [
-          const Icon(LucideIcons.circleCheck, color: Colors.white, size: 20),
-          const SizedBox(width: 10),
-          Expanded(child: Text(msg)),
-        ],
-      ),
-      backgroundColor: CaveColors.confirm,
-    ),
-  );
-}
+void showCaveError(BuildContext context, Object error) => _toast(
+  context,
+  Ico.warning,
+  error.toString().replaceFirst('Exception: ', ''),
+);
 
+void showCaveOk(BuildContext context, String text) =>
+    _toast(context, Ico.check, text);
+
+/// حالة فارغة: أيقونة طافية وجملة، وزر إن كان هناك ما يُفعل.
 class EmptyState extends StatelessWidget {
   const EmptyState({
     super.key,
-    required this.icon,
+    required this.ico,
     required this.title,
     this.subtitle,
+    this.action,
+    this.onAction,
   });
-  final IconData icon;
+  final Ico ico;
   final String title;
-  final String? subtitle;
+  final String? subtitle, action;
+  final VoidCallback? onAction;
   @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
+  Widget build(BuildContext context) => Center(
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.all(28),
+      child: Appear(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.primaryContainer,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                icon,
-                size: 34,
-                color: Theme.of(context).colorScheme.onPrimaryContainer,
-              ),
-            ),
+            FloatingIcon3D(ico),
             const SizedBox(height: 14),
             Text(
               title,
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
             ),
             if (subtitle != null) ...[
               const SizedBox(height: 6),
               Text(
                 subtitle!,
                 textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
+                style: TextStyle(color: context.muted, height: 1.6),
               ),
+            ],
+            if (onAction != null) ...[
+              const SizedBox(height: 18),
+              Button3D(action!, onPressed: onAction),
             ],
           ],
         ),
       ),
-    );
-  }
+    ),
+  );
 }
 
-/// خلفية موشن غرافيك لشاشة الدخول: سماء ليلية عميقة، نجوم تتلألأ،
-/// هالة قمر نابضة، كرات ضوئية عائمة، وقوس كهف رملي في الأسفل.
-/// تحترم تقليل الحركة في النظام.
-class AnimatedCaveBackground extends StatefulWidget {
-  const AnimatedCaveBackground({super.key, required this.child});
-  final Widget child;
+class CaveErrorState extends StatelessWidget {
+  const CaveErrorState({super.key, required this.message, this.onRetry});
+  final String message;
+  final VoidCallback? onRetry;
   @override
-  State<AnimatedCaveBackground> createState() => _AnimatedCaveBackgroundState();
+  Widget build(BuildContext context) => EmptyState(
+    ico: Ico.warning,
+    title: 'حدث خطأ',
+    subtitle: message,
+    action: 'إعادة المحاولة',
+    onAction: onRetry,
+  );
 }
 
-class _AnimatedCaveBackgroundState extends State<AnimatedCaveBackground>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _c;
-
-  @override
-  void initState() {
-    super.initState();
-    _c = AnimationController(vsync: this, duration: const Duration(seconds: 14))
-      ..repeat();
-  }
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final reduce =
-        MediaQuery.of(context).disableAnimations || caveReduceMotion.value;
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        const DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [Color(0xFF04122B), Color(0xFF0A1F44), Color(0xFF10305F)],
-            ),
-          ),
-        ),
-        AnimatedBuilder(
-          animation: _c,
-          builder: (context, _) =>
-              CustomPaint(painter: _CaveSkyPainter(reduce ? 0.25 : _c.value)),
-        ),
-        widget.child,
-      ],
-    );
-  }
-}
-
-class _CaveSkyPainter extends CustomPainter {
-  _CaveSkyPainter(this.t);
-  final double t;
-  static final _stars = _makeStars();
-  static List<Offset> _makeStars() {
-    final rnd = Random(42);
-    return [
-      for (var i = 0; i < 90; i++)
-        Offset(rnd.nextDouble(), rnd.nextDouble() * 0.62),
-    ];
-  }
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width, h = size.height;
-    // نجوم تتلألأ
-    for (var i = 0; i < _stars.length; i++) {
-      final s = _stars[i];
-      final tw = 0.35 + 0.65 * (0.5 + 0.5 * sin((t * 2 * pi) + i * 1.7));
-      final paint = Paint()
-        ..color = const Color(0xFFFFF3C4).withValues(alpha: tw * 0.9);
-      canvas.drawCircle(Offset(s.dx * w, s.dy * h), 1.1 + tw * 1.3, paint);
-    }
-    // هالة القمر النابضة
-    final moon = Offset(w * 0.78, h * 0.14);
-    final pulse = 1 + 0.06 * sin(t * 2 * pi);
-    canvas.drawCircle(
-      moon,
-      74 * pulse,
-      Paint()
-        ..color = const Color(0xFFFFD66E).withValues(alpha: 0.14)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 34),
-    );
-    canvas.drawCircle(moon, 34, Paint()..color = const Color(0xFFFFD66E));
-    canvas.drawCircle(
-      Offset(moon.dx + 15, moon.dy - 9),
-      30,
-      Paint()..color = const Color(0xFF0A3644),
-    );
-    // كرات ضوئية عائمة
-    for (var i = 0; i < 5; i++) {
-      final phase = (t + i * 0.21) % 1.0;
-      final x = w * (0.12 + i * 0.19) + 16 * sin(phase * 2 * pi);
-      final y = h * (0.86 - phase * 0.55);
-      final alpha = sin(phase * pi) * 0.35;
-      canvas.drawCircle(
-        Offset(x, y),
-        5.0 + i,
-        Paint()
-          ..color = const Color(0xFF7FD1C0).withValues(alpha: alpha)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
-      );
-    }
-    // شرائط ضوئية متموّجة (أورورا) تتحرك ببطء
-    for (var band = 0; band < 3; band++) {
-      final path = Path();
-      for (var x = 0.0; x <= w; x += 18) {
-        final y =
-            h * (0.16 + band * 0.075) +
-            26 *
-                sin(
-                  (x / w * 2.2 + t * (band.isEven ? 1 : -1) + band * 0.35) * pi,
-                );
-        x == 0 ? path.moveTo(x, y) : path.lineTo(x, y);
-      }
-      canvas.drawPath(
-        path,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 20 - band * 4
-          ..strokeCap = StrokeCap.round
-          ..color = [
-            const Color(0xFF2EC4A6),
-            const Color(0xFF38BDF8),
-            const Color(0xFFF5B731),
-          ][band].withValues(alpha: 0.10)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 14),
-      );
-    }
-    // تلال ليلية متطبقة في الأسفل
-    for (var layer = 0; layer < 3; layer++) {
-      final base = h * (0.82 + layer * 0.055);
-      final hill = Path()
-        ..moveTo(0, h)
-        ..lineTo(0, base);
-      for (var x = 0.0; x <= w; x += 24) {
-        hill.lineTo(
-          x,
-          base - 26 * sin((x / w * 1.6 + layer * 0.7 + t * 0.15) * pi),
-        );
-      }
-      hill
-        ..lineTo(w, h)
-        ..close();
-      canvas.drawPath(
-        hill,
-        Paint()
-          ..color = [
-            const Color(0xFF0B4A57),
-            const Color(0xFF083A47),
-            const Color(0xFF062E3A),
-          ][layer].withValues(alpha: 0.55 + layer * 0.2),
-      );
-    }
-    // قوس الكهف الرملي في الأسفل
-    final arch = Path()
-      ..moveTo(-w * 0.18, h)
-      ..quadraticBezierTo(w * 0.5, h * 0.52, w * 1.18, h)
-      ..close();
-    canvas.drawPath(
-      arch,
-      Paint()..color = const Color(0xFFE8C991).withValues(alpha: 0.16),
-    );
-    final arch2 = Path()
-      ..moveTo(-w * 0.05, h)
-      ..quadraticBezierTo(w * 0.5, h * 0.62, w * 1.05, h)
-      ..close();
-    canvas.drawPath(
-      arch2,
-      Paint()..color = const Color(0xFFE8C991).withValues(alpha: 0.22),
-    );
-  }
-
-  @override
-  bool shouldRepaint(_CaveSkyPainter old) => old.t != t;
-}
-
-/// حالة تحميل هيكلية (Skeleton) بدل دائرة وحدها.
+/// هيكل لامع بشكل المحتوى القادم.
 class CaveLoading extends StatelessWidget {
-  const CaveLoading({super.key, this.label = 'جارٍ التحميل…'});
+  const CaveLoading({super.key, this.label = 'جارٍ التحميل…', this.rows = 0});
   final String label;
+
+  /// أكبر من صفر: هيكل قائمة بهذا العدد بدل هيكل منشور.
+  final int rows;
   @override
   Widget build(BuildContext context) {
-    final c = Theme.of(context).colorScheme.surfaceContainerHighest;
-    Widget bar(double w, double h) => Container(
+    Widget bar(double? w, double h, [double r = 8]) => Container(
       width: w,
       height: h,
       decoration: BoxDecoration(
-        color: c,
-        borderRadius: BorderRadius.circular(10),
+        color: context.isDark ? context.soft : const Color(0xFFE1E8F1),
+        borderRadius: BorderRadius.circular(r),
       ),
     );
-    // هيكل بشكل منشور: صورة رمزية، اسم، ثم سطور النص.
-    return Padding(
+    Widget row(double name, double sub) => Row(
+      children: [
+        bar(48, 48, 24),
+        const SizedBox(width: 12),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [bar(name, 13), const SizedBox(height: 8), bar(sub, 11)],
+        ),
+      ],
+    );
+    return SingleChildScrollView(
+      physics: const NeverScrollableScrollPhysics(),
       padding: const EdgeInsets.all(16),
       child: Column(
-        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              CircleAvatar(radius: 22, backgroundColor: c),
-              const SizedBox(width: 10),
-              bar(120, 14),
-            ],
+          ExcludeSemantics(
+            child: Shimmer(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: rows > 0
+                    ? [
+                        for (var i = 0; i < rows; i++)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 20),
+                            child: row(110 + i % 3 * 28, 190 - i % 2 * 50),
+                          ),
+                      ]
+                    : [
+                        row(130, 80),
+                        const SizedBox(height: 16),
+                        bar(double.infinity, 13),
+                        const SizedBox(height: 9),
+                        bar(210, 13),
+                        const SizedBox(height: 16),
+                        bar(double.infinity, 190, 4),
+                      ],
+              ),
+            ),
           ),
-          const SizedBox(height: 16),
-          bar(double.infinity, 14),
-          const SizedBox(height: 10),
-          bar(200, 14),
-          const SizedBox(height: 16),
-          bar(double.infinity, 140),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
           Center(
             child: Text(
               label,
-              style: TextStyle(color: Theme.of(context).hintColor),
+              style: TextStyle(color: context.muted, fontSize: 13.5),
             ),
           ),
         ],
@@ -456,81 +300,446 @@ class CaveLoading extends StatelessWidget {
   }
 }
 
-/// حالة خطأ مع زر إعادة محاولة.
-class CaveErrorState extends StatelessWidget {
-  const CaveErrorState({super.key, required this.message, this.onRetry});
-  final String message;
-  final VoidCallback? onRetry;
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(18),
-              decoration: const BoxDecoration(
-                color: Color(0x1FD92D20),
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                LucideIcons.cloudOff,
-                size: 34,
-                color: CaveColors.danger,
-              ),
-            ),
-            const SizedBox(height: 14),
-            const Text(
-              'حدث خطأ',
-              style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              message,
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Theme.of(context).hintColor),
-            ),
-            if (onRetry != null) ...[
-              const SizedBox(height: 16),
-              FilledButton.icon(
-                onPressed: onRetry,
-                icon: const Icon(LucideIcons.refreshCw, size: 18),
-                label: const Text('إعادة المحاولة'),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// عنوان قسم موحّد مع إجراء اختياري.
-class CaveSectionHeader extends StatelessWidget {
-  const CaveSectionHeader({
-    super.key,
-    required this.title,
-    this.actionLabel,
-    this.onAction,
-  });
+class SectionTitle extends StatelessWidget {
+  const SectionTitle(this.title, {super.key, this.trailing});
   final String title;
-  final String? actionLabel;
-  final VoidCallback? onAction;
+  final Widget? trailing;
   @override
-  Widget build(BuildContext context) {
-    return Row(
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsetsDirectional.fromSTEB(16, 18, 10, 8),
+    child: Row(
       children: [
         Expanded(
-          child: Text(
-            title,
-            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+          child: Semantics(
+            header: true,
+            child: Text(
+              title,
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+            ),
           ),
         ),
-        if (actionLabel != null)
-          TextButton(onPressed: onAction, child: Text(actionLabel!)),
+        ?trailing,
       ],
-    );
+    ),
+  );
+}
+
+/// سطح ممتد من الحافة إلى الحافة، تفصل بين الأسطح خلفية الشاشة.
+class Band extends StatelessWidget {
+  const Band({super.key, required this.child, this.gap = 8});
+  final Widget child;
+  final double gap;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.only(bottom: gap),
+    child: Material(color: context.c.surface, child: child),
+  );
+}
+
+/// سطر قائمة بأيقونة ثلاثية الأبعاد.
+class Row3D extends StatelessWidget {
+  const Row3D({
+    super.key,
+    required this.ico,
+    required this.title,
+    this.subtitle,
+    this.onTap,
+    this.trailing,
+    this.danger = false,
+  });
+  final Ico ico;
+  final String title;
+  final String? subtitle;
+  final VoidCallback? onTap;
+  final Widget? trailing;
+  final bool danger;
+  @override
+  Widget build(BuildContext context) => ListTile(
+    leading: Icon3D(ico, size: 32),
+    title: Text(
+      title,
+      style: danger ? TextStyle(color: context.c.error) : null,
+    ),
+    subtitle: subtitle == null ? null : Text(subtitle!),
+    trailing:
+        trailing ??
+        (onTap == null
+            ? null
+            : Icon(LucideIcons.chevronLeft, size: 20, color: context.muted)),
+    onTap: onTap,
+  );
+}
+
+class Switch3D extends StatelessWidget {
+  const Switch3D({
+    super.key,
+    required this.ico,
+    required this.title,
+    this.subtitle,
+    required this.value,
+    required this.onChanged,
+  });
+  final Ico ico;
+  final String title;
+  final String? subtitle;
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+  @override
+  Widget build(BuildContext context) => SwitchListTile(
+    secondary: Icon3D(ico, size: 32, dim: !value),
+    title: Text(title),
+    subtitle: subtitle == null ? null : Text(subtitle!),
+    value: value,
+    onChanged: onChanged,
+  );
+}
+
+class SheetAction {
+  const SheetAction(this.key, this.ico, this.label, {this.danger = false});
+  final String key, label;
+  final Ico ico;
+  final bool danger;
+}
+
+/// قائمة خيارات من أسفل الشاشة. [reactions] صف التفاعلات أعلاها، وتعيد
+/// «react:الرمز» عند اختياره.
+Future<String?> showActions(
+  BuildContext context,
+  List<SheetAction> actions, {
+  String? title,
+  bool reactions = false,
+}) => showModalBottomSheet<String>(
+  context: context,
+  isScrollControlled: true,
+  builder: (context) => SafeArea(
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (title != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Text(
+                title,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          if (reactions)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: ReactionRow(
+                onPick: (e) => Navigator.pop(context, 'react:$e'),
+              ),
+            ),
+          for (final a in actions)
+            ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 22),
+              leading: Icon3D(a.ico, size: 32),
+              title: Text(
+                a.label,
+                style: a.danger ? TextStyle(color: context.c.error) : null,
+              ),
+              onTap: () => Navigator.pop(context, a.key),
+            ),
+        ],
+      ),
+    ),
+  ),
+);
+
+/// التفاعلات الخمسة، تقفز واحدة بعد أخرى.
+class ReactionRow extends StatelessWidget {
+  const ReactionRow({super.key, required this.onPick, this.size = 40});
+  final ValueChanged<String> onPick;
+  final double size;
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisAlignment: MainAxisAlignment.center,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      for (final (i, e) in caveReactions.keys.indexed)
+        Appear(
+          order: i,
+          dy: 26,
+          scale: .3,
+          curve: Curves.easeOutBack,
+          child: InkResponse(
+            onTap: () => onPick(e),
+            radius: size * .8,
+            child: Padding(
+              padding: EdgeInsets.all(size * .2),
+              child: ReactionIcon(e, size: size),
+            ),
+          ),
+        ),
+    ],
+  );
+}
+
+/// شريط تفاعلات يطفو فوق الزر الذي ضُغط مطوّلًا.
+Future<String?> pickReaction(BuildContext anchor) {
+  final box = anchor.findRenderObject()! as RenderBox;
+  final at = box.localToGlobal(Offset.zero);
+  return showGeneralDialog<String>(
+    context: anchor,
+    barrierDismissible: true,
+    barrierLabel: 'إغلاق',
+    barrierColor: Colors.black12,
+    transitionDuration: const Duration(milliseconds: 180),
+    transitionBuilder: (_, a, _, child) =>
+        FadeTransition(opacity: a, child: child),
+    pageBuilder: (context, _, _) => SafeArea(
+      child: CustomSingleChildLayout(
+        delegate: _AboveAnchor(at),
+        child: Material(
+          color: context.c.surface,
+          elevation: 10,
+          shadowColor: Colors.black54,
+          shape: const StadiumBorder(),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: ReactionRow(onPick: (e) => Navigator.pop(context, e)),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class _AboveAnchor extends SingleChildLayoutDelegate {
+  _AboveAnchor(this.at);
+  final Offset at;
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints c) => c.loosen();
+  @override
+  Offset getPositionForChild(Size size, Size child) => Offset(
+    (size.width - child.width) / 2,
+    (at.dy - child.height - 34).clamp(8, size.height - child.height - 8),
+  );
+  @override
+  bool shouldRelayout(_AboveAnchor old) => old.at != at;
+}
+
+Future<bool> confirmCave(
+  BuildContext context,
+  String title, {
+  String? body,
+  String action = 'تأكيد',
+  bool danger = false,
+}) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        icon: Icon3D(danger ? Ico.warning : Ico.check, size: 58),
+        title: Text(title, textAlign: TextAlign.center),
+        content: body == null ? null : Text(body, textAlign: TextAlign.center),
+        actionsAlignment: MainAxisAlignment.center,
+        actions: [
+          Button3D(
+            'إلغاء',
+            small: true,
+            tone: Tone.plain,
+            onPressed: () => Navigator.pop(context, false),
+          ),
+          Button3D(
+            action,
+            small: true,
+            tone: danger ? Tone.danger : Tone.primary,
+            onPressed: () => Navigator.pop(context, true),
+          ),
+        ],
+      ),
+    ) ??
+    false;
+
+/// نافذة سؤال بحقل واحد. تعيد null عند الإلغاء.
+Future<String?> askText(
+  BuildContext context, {
+  required String title,
+  String initial = '',
+  String? hint,
+  String action = 'حفظ',
+  int? maxLength,
+  bool code = false,
+}) => showDialog<String>(
+  context: context,
+  builder: (_) => _AskDialog(title, initial, hint, action, maxLength, code),
+);
+
+class _AskDialog extends StatefulWidget {
+  const _AskDialog(
+    this.title,
+    this.initial,
+    this.hint,
+    this.action,
+    this.maxLength,
+    this.code,
+  );
+  final String title, initial, action;
+  final String? hint;
+  final int? maxLength;
+  final bool code;
+  @override
+  State<_AskDialog> createState() => _AskDialogState();
+}
+
+class _AskDialogState extends State<_AskDialog> {
+  late final _text = TextEditingController(text: widget.initial);
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
   }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(widget.title),
+    content: TextField(
+      controller: _text,
+      autofocus: true,
+      maxLength: widget.maxLength,
+      minLines: 1,
+      maxLines: widget.code ? 1 : 4,
+      textDirection: widget.code ? TextDirection.ltr : null,
+      decoration: InputDecoration(hintText: widget.hint),
+    ),
+    actions: [
+      Button3D(
+        'إلغاء',
+        small: true,
+        tone: Tone.plain,
+        onPressed: () => Navigator.pop(context),
+      ),
+      Button3D(
+        widget.action,
+        small: true,
+        onPressed: () => Navigator.pop(context, _text.text),
+      ),
+    ],
+  );
+}
+
+/// صورة بملء الشاشة مع تكبير، تطير إليها من مكانها.
+void openPhoto(BuildContext context, String? b64, {Object? hero}) {
+  final bytes = b64Bytes(b64);
+  if (bytes == null) return;
+  Navigator.push(
+    context,
+    PageRouteBuilder<void>(
+      opaque: false,
+      barrierColor: Colors.black,
+      pageBuilder: (context, _, _) {
+        Widget image = Image.memory(bytes);
+        if (hero != null) image = Hero(tag: hero, child: image);
+        return Scaffold(
+          backgroundColor: Colors.transparent,
+          body: Stack(
+            children: [
+              Positioned.fill(
+                child: InteractiveViewer(
+                  maxScale: 5,
+                  child: Center(child: image),
+                ),
+              ),
+              SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Round3D(
+                    tooltip: 'إغلاق',
+                    icon: LucideIcons.x,
+                    tone: Tone.glass,
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+      transitionsBuilder: (_, a, _, child) =>
+          FadeTransition(opacity: a, child: child),
+    ),
+  );
+}
+
+/// شريط الكتابة السفلي المشترك: التعليقات والمحادثة والقريب.
+class ComposerBar extends StatelessWidget {
+  const ComposerBar({super.key, required this.children, this.above});
+  final List<Widget> children;
+  final Widget? above;
+  @override
+  Widget build(BuildContext context) => Material(
+    color: context.c.surface,
+    child: SafeArea(
+      top: false,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Divider(),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOutCubic,
+            child: above ?? const SizedBox(width: double.infinity),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 9, 10, 9),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: children,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// سطر «رد على…» فوق حقل الكتابة.
+class ReplyStrip extends StatelessWidget {
+  const ReplyStrip({super.key, required this.title, this.body, this.onCancel});
+  final String title;
+  final String? body;
+  final VoidCallback? onCancel;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsetsDirectional.only(start: 16, top: 6, end: 4),
+    child: Row(
+      children: [
+        Icon(LucideIcons.reply, size: 19, color: context.c.primary),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: TextStyle(
+                  color: context.c.primary,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 13.5,
+                ),
+              ),
+              if (body != null)
+                Text(
+                  body!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: context.muted, fontSize: 13.5),
+                ),
+            ],
+          ),
+        ),
+        IconButton(
+          tooltip: 'إلغاء الرد',
+          icon: const Icon(LucideIcons.x, size: 19),
+          onPressed: onCancel,
+        ),
+      ],
+    ),
+  );
 }

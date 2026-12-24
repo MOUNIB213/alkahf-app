@@ -1,63 +1,14 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'backend.dart';
 import 'models.dart';
-import 'screens_chat.dart';
-import 'screens_extra.dart';
 import 'screens_home.dart';
+import 'screens_people.dart';
 import 'screens_posts.dart';
-import 'screens_stories.dart';
-import 'theme.dart';
 import 'ui.dart';
 
-/// أزرار الترويسة الموحّدة: المكالمات والإشعارات في متناول اليد دائمًا.
-class CaveHeaderActions extends StatelessWidget {
-  const CaveHeaderActions({super.key, required this.backend, required this.me});
-  final CaveBackend backend;
-  final CaveUser me;
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        IconButton(
-          tooltip: 'المكالمات',
-          icon: const Icon(LucideIcons.phoneCall),
-          onPressed: () => Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => CallsScreen(backend: backend, me: me),
-            ),
-          ),
-        ),
-        StreamBuilder<List<CaveNotification>>(
-          stream: backend.notifications(),
-          builder: (context, snap) {
-            final unread = (snap.data ?? []).where((n) => !n.read).length;
-            return IconButton(
-              tooltip: 'الإشعارات',
-              icon: Badge(
-                isLabelVisible: unread > 0,
-                label: Text('$unread'),
-                child: const Icon(LucideIcons.bell),
-              ),
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => NotificationsScreen(backend: backend),
-                ),
-              ),
-            );
-          },
-        ),
-      ],
-    );
-  }
-}
-
-/// الاستكشاف والبحث: أشخاص الدائرة ومنشوراتها في مكان واحد.
+/// بحث في الأشخاص والمنشورات، وشبكة صور الدائرة.
 class ExploreScreen extends StatefulWidget {
   const ExploreScreen({super.key, required this.backend, required this.me});
   final CaveBackend backend;
@@ -67,6 +18,8 @@ class ExploreScreen extends StatefulWidget {
 }
 
 class _ExploreScreenState extends State<ExploreScreen> {
+  CaveBackend get backend => widget.backend;
+  CaveUser get me => widget.me;
   String _query = '';
 
   @override
@@ -74,255 +27,199 @@ class _ExploreScreenState extends State<ExploreScreen> {
     final q = _query.trim();
     return Scaffold(
       appBar: AppBar(
+        toolbarHeight: 64,
         title: const Text('استكشف'),
-        actions: [CaveHeaderActions(backend: widget.backend, me: widget.me)],
+        actions: [CaveHeaderActions(backend: backend, me: me)],
       ),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 6, 16, 110),
-        children: [
-          TextField(
-            onChanged: (v) => setState(() => _query = v),
-            decoration: const InputDecoration(
-              hintText: 'ابحث عن صديق أو منشور…',
-              prefixIcon: Icon(LucideIcons.search),
-            ),
-          ).animate().fadeIn(duration: 350.ms).slideY(begin: -0.15, end: 0),
-          const SizedBox(height: 20),
-          const CaveSectionHeader(title: 'أشخاص الدائرة'),
-          const SizedBox(height: 10),
-          StreamBuilder<List<CaveUser>>(
-            stream: widget.backend.users(),
-            builder: (context, snap) {
-              if (snap.hasError) {
-                return CaveErrorState(message: '${snap.error}');
-              }
-              if (snap.connectionState == ConnectionState.waiting &&
-                  !snap.hasData) {
-                return const CaveLoading(label: 'جارٍ تحميل الأصدقاء…');
-              }
-              final users = (snap.data ?? [])
-                  .where(
-                    (u) =>
-                        u.id != widget.me.id &&
-                        u.isApproved &&
-                        (q.isEmpty || u.name.contains(q) || u.bio.contains(q)),
-                  )
-                  .toList();
-              if (users.isEmpty) {
-                return EmptyState(
-                  icon: LucideIcons.users,
-                  title: q.isEmpty ? 'لا أصدقاء بعد' : 'لا نتائج عن «$q»',
+      body: StreamBuilder<List<CaveUser>>(
+        stream: backend.users(),
+        builder: (context, users) => StreamBuilder<List<Post>>(
+          stream: backend.posts(),
+          builder: (context, posts) => ListView(
+            children: [
+              Material(
+                color: context.c.surface,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                  child: TextField(
+                    onChanged: (v) => setState(() => _query = v),
+                    decoration: const InputDecoration(
+                      hintText: 'ابحث عن صديق أو منشور…',
+                      prefixIcon: Icon(LucideIcons.search),
+                    ),
+                  ),
+                ),
+              ),
+              ..._people(users, q),
+              ..._posts(posts, q),
+              const SizedBox(height: 24),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _people(AsyncSnapshot<List<CaveUser>> snap, String q) {
+    if (snap.hasError) return [CaveErrorState(message: '${snap.error}')];
+    if (!snap.hasData) {
+      return const [
+        Band(child: CaveLoading(label: 'جارٍ تحميل الأصدقاء…', rows: 2)),
+      ];
+    }
+    final people = [
+      for (final u in snap.data!)
+        if (u.id != me.id &&
+            u.isApproved &&
+            (q.isEmpty || u.name.contains(q) || u.bio.contains(q)))
+          u,
+    ];
+    if (people.isEmpty) {
+      return q.isNotEmpty
+          ? const []
+          : const [
+              Band(
+                child: EmptyState(
+                  ico: Ico.users,
+                  title: 'لا أصدقاء بعد',
                   subtitle: 'ادعُ أصدقاءك برمز دعوة من حسابك',
-                );
-              }
-              return Column(
-                children: [
-                  for (final u in users) ...[
-                    Card(
-                      child: ListTile(
-                        leading: CaveAvatar(
-                          name: u.name,
-                          avatarB64: u.avatarB64,
-                          online: u.isOnline,
-                        ),
-                        title: Text(
-                          u.name,
-                          style: const TextStyle(fontWeight: FontWeight.w800),
-                        ),
-                        subtitle: Text(
-                          u.isOnline
-                              ? 'متصل الآن'
-                              : (u.bio.isEmpty ? 'عضو في الكهف' : u.bio),
-                        ),
-                        trailing: const Icon(LucideIcons.chevronLeft),
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => FriendProfileScreen(
-                              backend: widget.backend,
-                              me: widget.me,
-                              friend: u,
-                            ),
-                          ),
+                ),
+              ),
+            ];
+    }
+    return [
+      Band(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SectionTitle(q.isEmpty ? 'أشخاص الدائرة' : 'أشخاص'),
+            if (q.isNotEmpty)
+              for (final u in people)
+                FriendRow(backend: backend, me: me, friend: u)
+            else
+              SizedBox(
+                height: 126 + MediaQuery.textScalerOf(context).scale(48),
+                child: ListView.builder(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 14),
+                  itemCount: people.length,
+                  itemBuilder: (context, i) => Appear(
+                    key: ValueKey(people[i].id),
+                    order: i,
+                    child: _PersonTile(
+                      user: people[i],
+                      onTap: () => go<void>(
+                        context,
+                        FriendProfileScreen(
+                          backend: backend,
+                          me: me,
+                          friend: people[i],
                         ),
                       ),
                     ),
-                    const SizedBox(height: 10),
-                  ],
-                ],
-              );
-            },
-          ),
-          const SizedBox(height: 14),
-          const CaveSectionHeader(title: 'من المنشورات'),
-          const SizedBox(height: 10),
-          StreamBuilder<List<Post>>(
-            stream: widget.backend.posts(),
-            builder: (context, snap) {
-              if (snap.hasError) {
-                return CaveErrorState(message: '${snap.error}');
-              }
-              final posts = (snap.data ?? [])
-                  .where(
-                    (p) =>
-                        !widget.me.blockedIds.contains(p.authorId) &&
-                        (q.isEmpty ||
-                            p.text.contains(q) ||
-                            p.authorName.contains(q)),
-                  )
-                  .toList();
-              if (snap.connectionState == ConnectionState.waiting &&
-                  posts.isEmpty) {
-                return const CaveLoading(label: 'جارٍ تحميل المنشورات…');
-              }
-              if (posts.isEmpty) {
-                return const EmptyState(
-                  icon: LucideIcons.compass,
-                  title: 'لا منشورات للاستكشاف بعد',
-                  subtitle: 'أول منشور يظهر هنا فور نشره',
-                );
-              }
-              return Column(
-                children: [
-                  for (final post in posts) ...[
-                    PostCard(
-                      backend: widget.backend,
-                      me: widget.me,
-                      post: post,
-                    ),
-                    const SizedBox(height: 12),
-                  ],
-                ],
-              );
-            },
-          ),
-        ],
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
-    );
+    ];
+  }
+
+  List<Widget> _posts(AsyncSnapshot<List<Post>> snap, String q) {
+    if (snap.hasError) return [CaveErrorState(message: '${snap.error}')];
+    if (!snap.hasData) {
+      return const [Band(child: CaveLoading(label: 'جارٍ تحميل المنشورات…'))];
+    }
+    final all = [
+      for (final p in snap.data!)
+        if (!me.blockedIds.contains(p.authorId) &&
+            (q.isEmpty || p.text.contains(q) || p.authorName.contains(q)))
+          p,
+    ];
+    if (all.isEmpty) {
+      return [
+        EmptyState(
+          ico: q.isEmpty ? Ico.explore : Ico.search,
+          title: q.isEmpty ? 'لا منشورات للاستكشاف بعد' : 'لا منشورات عن «$q»',
+        ),
+      ];
+    }
+    final photos = [
+      for (final p in all)
+        if (p.imageB64 != null) p,
+    ];
+    return [
+      if (q.isEmpty && photos.isNotEmpty)
+        Band(
+          child: Column(
+            children: [
+              const SectionTitle('أحدث الصور'),
+              PhotoGrid(backend: backend, me: me, posts: photos),
+            ],
+          ),
+        ),
+      Band(gap: 2, child: SectionTitle(q.isEmpty ? 'أحدث الكلام' : 'منشورات')),
+      for (final p in all)
+        if (q.isNotEmpty || p.imageB64 == null)
+          PostCard(key: ValueKey(p.id), backend: backend, me: me, post: p),
+    ];
   }
 }
 
-/// القصص: شبكة بطاقات 24 ساعة مع المشاهدين، وإضافة قصتك.
-class StoriesScreen extends StatelessWidget {
-  const StoriesScreen({super.key, required this.backend, required this.me});
-  final CaveBackend backend;
-  final CaveUser me;
-
+class _PersonTile extends StatelessWidget {
+  const _PersonTile({required this.user, required this.onTap});
+  final CaveUser user;
+  final VoidCallback onTap;
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('القصص'),
-        actions: [
-          IconButton(
-            tooltip: 'أرشيف قصصي',
-            icon: const Icon(LucideIcons.archive),
-            onPressed: () => Navigator.push(
-              context,
-              MaterialPageRoute<void>(
-                builder: (_) => StoryArchiveScreen(backend: backend, me: me),
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 5),
+    child: SizedBox(
+      width: 132,
+      child: Press3D(
+        tone: Tone.plain,
+        radius: 22,
+        depth: 4,
+        onPressed: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 14, 8, 8),
+          child: Column(
+            children: [
+              CaveAvatar(
+                name: user.name,
+                avatarB64: user.avatarB64,
+                radius: 36,
+                online: user.isOnline,
               ),
-            ),
-          ),
-          CaveHeaderActions(backend: backend, me: me),
-        ],
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: CaveColors.navy,
-        foregroundColor: Colors.white,
-        onPressed: () => openStoryComposer(context, backend),
-        icon: const Icon(LucideIcons.plus),
-        label: const Text('قصتي'),
-      ),
-      body: StreamBuilder<List<Story>>(
-        stream: backend.stories(),
-        builder: (context, snap) {
-          if (snap.hasError) return CaveErrorState(message: '${snap.error}');
-          final stories = groupStories(snap.data ?? const [], me);
-          if (snap.connectionState == ConnectionState.waiting &&
-              stories.isEmpty) {
-            return const CaveLoading(label: 'جارٍ تحميل القصص…');
-          }
-          if (stories.isEmpty) {
-            return const EmptyState(
-              icon: LucideIcons.circlePlay,
-              title: 'لا قصص اليوم',
-              subtitle: 'انشر قصتك الأولى، تبقى 24 ساعة ثم تختفي',
-            );
-          }
-          return GridView.builder(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 110),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              mainAxisSpacing: 14,
-              crossAxisSpacing: 14,
-              childAspectRatio: 0.72,
-            ),
-            itemCount: stories.length,
-            itemBuilder: (context, i) {
-              final group = stories[i];
-              final story = group.last;
-              return InkWell(
-                borderRadius: BorderRadius.circular(22),
-                onTap: () => openStories(context, backend, me, group),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(22),
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      StoryCover(story: story),
-                      const DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [Colors.transparent, Color(0xB30A1F44)],
-                          ),
-                        ),
-                      ),
-                      PositionedDirectional(
-                        start: 12,
-                        end: 12,
-                        bottom: 12,
-                        child: Row(
-                          children: [
-                            CaveAvatar(
-                              name: story.authorName,
-                              avatarB64: story.authorAvatarB64,
-                              radius: 16,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                '${story.authorName}\n${timeAgo(story.createdAt)}',
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ),
-                            if (group.length > 1)
-                              Text(
-                                '${group.length}',
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ],
+              const SizedBox(height: 9),
+              Center(
+                child: Text(
+                  user.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 15.5),
+                ),
+              ),
+              Center(
+                child: Text(
+                  user.bio.isNotEmpty
+                      ? user.bio
+                      : user.isOnline
+                      ? 'متصل الآن'
+                      : 'غير متصل',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w400,
+                    color: context.muted,
                   ),
                 ),
-              ).animate(delay: (i * 60).ms).fadeIn(duration: 350.ms);
-            },
-          );
-        },
+              ),
+            ],
+          ),
+        ),
       ),
-    );
-  }
+    ),
+  );
 }
