@@ -5,12 +5,44 @@ import 'package:permission_handler/permission_handler.dart';
 
 import '../../../core/errors.dart';
 import '../../../data/backend.dart';
+import '../../../data/config.dart';
 import '../../../domain/models.dart';
 
+/// إعداد الاتصال: STUN دائمًا، وMetered TURN حين تكتمل بياناته.
+///
+/// نقص إحدى القيمتين يعيد STUN وحده: محرك WebRTC يرفض خادم TURN بلا بيانات
+/// فتفشل المكالمة قبل أن تبدأ.
+Map<String, dynamic> callConfig({
+  String username = CaveConfig.turnUsername,
+  String password = CaveConfig.turnPassword,
+}) {
+  // اللصق من الهاتف يضيف أحيانًا مسافة أو سطرًا في الطرف.
+  final user = username.trim(), pass = password.trim();
+  return {
+    'iceServers': [
+      {'urls': 'stun:stun.l.google.com:19302'},
+      {'urls': 'stun:stun1.l.google.com:19302'},
+      if (user.isNotEmpty && pass.isNotEmpty) ...[
+        {'urls': 'stun:stun.relay.metered.ca:80'},
+        for (final url in const [
+          'turn:global.relay.metered.ca:80',
+          'turn:global.relay.metered.ca:80?transport=tcp',
+          'turn:global.relay.metered.ca:443',
+          'turns:global.relay.metered.ca:443?transport=tcp',
+        ])
+          {'urls': url, 'username': user, 'credential': pass},
+      ],
+    ],
+    'sdpSemantics': 'unified-plan',
+  };
+}
+
 /// مكالمات WebRTC مجانية: الصوت والصورة يذهبان مباشرة بين الجهازين (P2P)،
-/// وFirestore يحمل الإشارة فقط (SDP + ICE). خوادم STUN العامة من Google.
-/// حدّ صادق: بلا خادم TURN قد تفشل بعض الشبكات الصارمة؛ لأصدقاء على
-/// شبكات عادية يعمل غالبًا، وTURN المجاني يُضاف لاحقًا عند الحاجة.
+/// وFirestore يحمل الإشارة فقط (SDP + ICE).
+/// خوادم STUN تدل كل هاتف على عنوانه، وخادم Metered TURN ينقل الصوت والصورة
+/// فقط حين يفشل الاتصال المباشر، كما في شبكات 4G الصارمة.
+/// حدّ صادق: حصة TURN المجانية 500MB في الشهر لكل الأصدقاء معًا. إذا نفدت،
+/// أو بُني التطبيق بلا بياناته، يعود الحال إلى STUN وحده وقد لا تتصل تلك الشبكات.
 class CallSession {
   CallSession(this.backend);
   final CaveBackend backend;
@@ -22,14 +54,6 @@ class CallSession {
   final _subs = <StreamSubscription>[];
   bool _remoteSet = false;
   final _pendingIce = <RTCIceCandidate>[];
-
-  static const _config = {
-    'iceServers': [
-      {'urls': 'stun:stun.l.google.com:19302'},
-      {'urls': 'stun:stun1.l.google.com:19302'},
-    ],
-    'sdpSemantics': 'unified-plan',
-  };
 
   Future<void> _initRenderers() async {
     await remoteRenderer.initialize();
@@ -71,7 +95,7 @@ class CallSession {
   void Function(RTCPeerConnectionState state)? onConnection;
 
   Future<RTCPeerConnection> _openPc(String mySide) async {
-    final pc = await createPeerConnection(_config);
+    final pc = await createPeerConnection(callConfig());
     _pc = pc;
     for (final track in localStream!.getTracks()) {
       await pc.addTrack(track, localStream!);
