@@ -17,6 +17,8 @@ class PendingScreen extends StatefulWidget {
     required this.onResend,
     required this.onSignOut,
     this.resendIn = 0,
+    this.busy = false,
+    this.note,
   });
   final bool emailVerified;
   final VoidCallback onRefresh, onResend, onSignOut;
@@ -24,6 +26,10 @@ class PendingScreen extends StatefulWidget {
 
   /// ثوانٍ متبقية قبل السماح بإعادة الإرسال.
   final int resendIn;
+  final bool busy;
+
+  /// ما حدث للطلب ويهم صاحبه: أُرسل من جديد، أو رُفض رمز الدعوة.
+  final String? note;
 
   @override
   State<PendingScreen> createState() => _PendingScreenState();
@@ -36,6 +42,11 @@ class _PendingScreenState extends State<PendingScreen> {
   void dispose() {
     _code.dispose();
     super.dispose();
+  }
+
+  void _redeem() {
+    final code = _code.text.trim();
+    if (code.isNotEmpty) widget.onRedeem(code);
   }
 
   @override
@@ -89,6 +100,24 @@ class _PendingScreenState extends State<PendingScreen> {
                         fontSize: 15,
                       ),
                     ),
+                    if (widget.note != null)
+                      Container(
+                        margin: const EdgeInsets.only(top: 14),
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: t.amberTint,
+                          borderRadius: BorderRadius.circular(
+                            CaveSpace.rControl,
+                          ),
+                        ),
+                        child: Text(
+                          widget.note!,
+                          style: CaveType.body.copyWith(
+                            color: t.amberInk,
+                            fontSize: 15,
+                          ),
+                        ),
+                      ),
                     const SizedBox(height: 16),
                     _Step(done: true, title: s.pendingStepSent),
                     _Step(
@@ -97,7 +126,11 @@ class _PendingScreenState extends State<PendingScreen> {
                       note: widget.emailVerified
                           ? null
                           : s.pendingStepEmailTodo,
-                      action: widget.emailVerified ? null : s.resendEmail,
+                      action: widget.emailVerified
+                          ? null
+                          : widget.resendIn > 0
+                          ? s.resendIn(widget.resendIn)
+                          : s.resendEmail,
                       onAction: widget.resendIn > 0 ? null : widget.onResend,
                     ),
                     _Step(
@@ -138,7 +171,7 @@ class _PendingScreenState extends State<PendingScreen> {
                           width: 84,
                           child: CaveButton(
                             s.useInvite,
-                            onTap: () => widget.onRedeem(_code.text.trim()),
+                            onTap: widget.busy ? null : _redeem,
                           ),
                         ),
                       ],
@@ -148,6 +181,7 @@ class _PendingScreenState extends State<PendingScreen> {
                       s.refreshStatus,
                       icon: LucideIcons.refreshCw,
                       tone: CaveTone.quiet,
+                      busy: widget.busy,
                       onTap: widget.onRefresh,
                     ),
                     const SizedBox(height: 4),

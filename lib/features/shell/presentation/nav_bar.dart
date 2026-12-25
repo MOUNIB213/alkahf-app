@@ -83,7 +83,10 @@ class CaveNavBar extends StatelessWidget {
                               isLabelVisible: badge > 0,
                               backgroundColor: t.stop,
                               textColor: t.onStop,
-                              label: Text('$badge'),
+                              label: Text(
+                                '$badge',
+                                textScaler: TextScaler.noScaling,
+                              ),
                               child: Icon(
                                 icon,
                                 size: 23,

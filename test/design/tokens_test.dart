@@ -1,4 +1,5 @@
 import 'package:alkahf/core/design/tokens.dart';
+import 'package:alkahf/features/stories/presentation/story_face.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -8,6 +9,18 @@ double _ratio(Color a, Color b) {
 }
 
 void main() {
+  test('النص الأبيض مقروء على كل خلفية قصة، من أعلاها إلى أسفلها', () {
+    for (final (i, colors) in storyBackgrounds.indexed) {
+      for (final c in colors) {
+        expect(
+          _ratio(Colors.white, c),
+          greaterThanOrEqualTo(4.5),
+          reason: 'الخلفية $i',
+        );
+      }
+    }
+  });
+
   for (final t in [CaveTokens.light, CaveTokens.dark]) {
     final name = t.isDark ? 'الداكن' : 'الفاتح';
 

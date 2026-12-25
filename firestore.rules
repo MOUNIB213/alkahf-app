@@ -184,7 +184,8 @@ service cloud.firestore {
         allow create, update: if isMe(id)
           && request.resource.data.keys().hasOnly(
                ['fcmToken', 'blockedIds', 'mutedIds', 'closeIds',
-              'storyHiddenIds', 'storyMutedIds'])
+                'storyHiddenIds', 'storyMutedIds', 'pinnedConvIds'])
+          && request.resource.data.get('pinnedConvIds', []).size() <= 50
           && request.resource.data.get('closeIds', []).size() <= 200
           && request.resource.data.get('storyHiddenIds', []).size() <= 200
           && request.resource.data.get('storyMutedIds', []).size() <= 200
@@ -260,7 +261,11 @@ service cloud.firestore {
     }
     function validNewPost() {
       let d = request.resource.data;
-      return d.authorId == uid()
+      return d.keys().hasOnly(['authorId', 'authorName', 'authorAvatarB64',
+             'text', 'imageB64', 'videoB64', 'imageCount', 'likes', 'reactions',
+             'savedBy', 'mentions', 'commentCount', 'createdAt', 'audience',
+             'visibleTo'])
+        && d.authorId == uid()
         && d.authorName == me().name
         && d.text is string && d.text.size() <= 4000
         && d.likes == [] && d.savedBy == [] && d.reactions == {}
@@ -301,6 +306,8 @@ service cloud.firestore {
     }
     function validComment(col, id) {
       return canSeePost(col, id)
+        && request.resource.data.keys().hasOnly(['authorId', 'authorName',
+             'authorAvatarB64', 'text', 'parentId', 'createdAt'])
         && request.resource.data.authorId == uid()
         && request.resource.data.authorName == me().name
         && request.resource.data.text is string
@@ -395,6 +402,9 @@ service cloud.firestore {
       allow read: if approved()
         && (uid() in resource.data.visibleTo || resource.data.authorId == uid());
       allow create: if approved()
+        && request.resource.data.keys().hasOnly(['authorId', 'authorName',
+             'authorAvatarB64', 'imageB64', 'caption', 'background', 'viewers',
+             'visibleTo', 'createdAt'])
         && request.resource.data.authorId == uid()
         && request.resource.data.authorName == me().name
         && validVisibleTo(request.resource.data.visibleTo)
@@ -611,6 +621,10 @@ service cloud.firestore {
         allow create: if approved()
           && uid() in conv().members
           && !otherBlocksMe(conv())
+          && request.resource.data.keys().hasOnly(['senderId', 'senderName',
+               'text', 'imageB64', 'kind', 'mediaB64', 'fileName', 'durationMs',
+               'lat', 'lng', 'replyToId', 'replyText', 'sharedPostId',
+               'reactions', 'readBy', 'editedAt', 'deleted', 'createdAt'])
           && request.resource.data.senderId == uid()
           && request.resource.data.senderName == me().name
           && request.resource.data.text is string
@@ -666,6 +680,10 @@ service cloud.firestore {
     match /notifications/{notifId} {
       allow read, delete: if approved() && resource.data.toId == uid();
       allow create: if approved()
+        && request.resource.data.keys().hasOnly(['toId', 'fromId', 'fromName',
+             'kind', 'text', 'target', 'read', 'createdAt'])
+        && request.resource.data.get('target', '') is string
+        && request.resource.data.get('target', '').size() <= 200
         && request.resource.data.toId != uid()
         && request.resource.data.get('fromId', uid()) == uid()
         && request.resource.data.fromName == me().name
@@ -687,6 +705,9 @@ service cloud.firestore {
       allow read: if approved() && (party(resource.data)
         || uid() in resource.data.participants);
       allow create: if approved()
+        && request.resource.data.keys().hasOnly(['callerId', 'callerName',
+             'calleeId', 'video', 'status', 'offerSdp', 'answerSdp',
+             'participants', 'endedAt', 'createdAt'])
         && request.resource.data.callerId == uid()
         && request.resource.data.callerName == me().name
         && request.resource.data.calleeId != uid()

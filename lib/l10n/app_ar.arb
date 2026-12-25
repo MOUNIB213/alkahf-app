@@ -4,7 +4,6 @@
   "back": "رجوع",
   "retry": "إعادة المحاولة",
   "loading": "جارٍ التحميل",
-
   "loginEmail": "البريد الإلكتروني",
   "loginPassword": "كلمة المرور",
   "showPassword": "إظهار كلمة المرور",
@@ -16,7 +15,6 @@
   "createAccount": "أنشئ حسابك",
   "errEmail": "اكتب بريدًا صحيحًا، مثل name@mail.com",
   "errPassword": "كلمة المرور 6 أحرف على الأقل",
-
   "pendingTitle": "طلبك عند مدير الكهف",
   "pendingBody": "الكهف لأصدقاء يعرف بعضهم بعضًا، لذلك يوافق المدير على كل عضو بنفسه.",
   "pendingStepSent": "وصل طلبك",
@@ -30,7 +28,6 @@
   "useInvite": "ادخل",
   "refreshStatus": "تحديث الحالة",
   "signOut": "تسجيل الخروج",
-
   "tabHome": "الرئيسية",
   "tabExplore": "استكشاف",
   "tabStories": "القصص",
@@ -39,7 +36,6 @@
   "create": "إنشاء",
   "calls": "المكالمات",
   "notifications": "الإشعارات",
-
   "composerHint": "شارك لحظة…",
   "addPhoto": "صورة",
   "pinnedByAdmin": "ثبّته المدير",
@@ -51,15 +47,26 @@
   "share": "إرسال",
   "postMenu": "خيارات المنشور",
   "likesCount": "{n, plural, =0{لا إعجابات} =1{إعجاب واحد} =2{إعجابان} few{{n} إعجابات} many{{n} إعجابًا} other{{n} إعجاب}}",
-  "@likesCount": {"placeholders": {"n": {"type": "int"}}},
+  "@likesCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "commentsCount": "{n, plural, =0{لا تعليقات} =1{تعليق واحد} =2{تعليقان} few{{n} تعليقات} many{{n} تعليقًا} other{{n} تعليق}}",
-  "@commentsCount": {"placeholders": {"n": {"type": "int"}}},
+  "@commentsCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "feedEmptyTitle": "لا منشورات بعد",
   "feedEmptyBody": "كن أول من يشارك لحظة، ويراها كل من في الكهف.",
   "feedEmptyAction": "اكتب أول منشور",
   "feedErrorTitle": "تعذّر جلب المنشورات",
   "feedErrorBody": "تحقق من اتصالك بالإنترنت ثم أعد المحاولة. لم يُفقد شيء.",
-
   "storyMine": "قصتك",
   "storyAdd": "أضف قصة",
   "storiesTitle": "قصص اليوم",
@@ -67,15 +74,26 @@
   "storiesSeen": "شاهدتها",
   "storiesNote": "تنطفئ القصة بعد 24 ساعة، وتبقى في أرشيف صاحبها.",
   "storyNewOf": "قصة جديدة من {name}",
-  "@storyNewOf": {"placeholders": {"name": {"type": "String"}}},
+  "@storyNewOf": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "storySeenOf": "قصة {name}",
-  "@storySeenOf": {"placeholders": {"name": {"type": "String"}}},
-
+  "@storySeenOf": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "messagesTitle": "الرسائل",
   "newMessage": "محادثة",
   "newGroup": "مجموعة",
   "searchChats": "ابحث في محادثاتك",
-  "typing": "يكتب الآن…",
+  "typing": "جارٍ الكتابة…",
   "online": "متصل الآن",
   "voiceShort": "صوت",
   "videoShort": "فيديو",
@@ -88,9 +106,14 @@
   "messageRead": "قُرئت",
   "messageSent": "أُرسلت",
   "playVoice": "تشغيل الرسالة الصوتية",
-
   "callRinging": "يرنّ عند {name}",
-  "@callRinging": {"placeholders": {"name": {"type": "String"}}},
+  "@callRinging": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "callConnected": "المكالمة متصلة",
   "callVoice": "مكالمة صوتية",
   "callVideo": "مكالمة فيديو",
@@ -100,11 +123,9 @@
   "callFlip": "قلب",
   "callEnd": "إنهاء المكالمة",
   "callNetworkNote": "بعض الشبكات تمنع الاتصال المباشر. إن لم تتصل فجرّب شبكة أخرى.",
-
   "message": "رسالة",
-  "profilePosts": "منشوراته التي تراها",
+  "profilePosts": "منشورات تراها",
   "profileMore": "حظر وكتم وإبلاغ",
-
   "adminTitle": "إدارة الدائرة",
   "adminPending": "طلبات",
   "adminMembers": "أعضاء",
@@ -117,13 +138,970 @@
   "adminTabInvites": "الدعوات",
   "adminCountFailed": "تعذّر جلب هذا العدد",
   "adminJoined": "طلب الانضمام {when}",
-  "@adminJoined": {"placeholders": {"when": {"type": "String"}}},
+  "@adminJoined": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
   "adminNoInvite": "بلا رمز دعوة",
   "adminWithInvite": "برمز {code}",
-  "@adminWithInvite": {"placeholders": {"code": {"type": "String"}}},
+  "@adminWithInvite": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
   "approve": "قبول",
   "reject": "رفض",
   "adminEmptyTitle": "لا طلبات معلقة",
   "adminEmptyBody": "حين ينشئ صديق حسابًا بلا دعوة يظهر طلبه هنا.",
-  "adminEmptyAction": "أنشئ رمز دعوة"
+  "adminEmptyAction": "أنشئ رمز دعوة",
+  "cancel": "إلغاء",
+  "done": "تم",
+  "close": "إغلاق",
+  "saved": "حُفظ",
+  "edit": "تعديل",
+  "delete": "حذف",
+  "copy": "نسخ",
+  "copied": "نُسخ",
+  "more": "المزيد",
+  "search": "بحث",
+  "send": "إرسال",
+  "errorTitle": "تعذّر الجلب",
+  "errSignedOut": "سجّل الدخول أولًا",
+  "errRulesOutdated": "رفض الخادم تجهيز حسابك، والأرجح أن قواعد الحماية المنشورة أقدم من هذه النسخة. أخبر المدير ثم أعد المحاولة.",
+  "errNotAllowed": "هذا الإجراء غير مسموح لحسابك الآن",
+  "errOffline": "لا اتصال بالإنترنت. تحقق منه ثم أعد المحاولة.",
+  "errTooMany": "محاولات كثيرة. انتظر دقائق ثم أعد المحاولة.",
+  "errQuota": "بلغ التطبيق حدّه المجاني لهذا اليوم. يعود غدًا، ولم يُفقد شيء.",
+  "errCredentials": "البريد أو كلمة المرور غير صحيحة",
+  "errEmailInUse": "لهذا البريد حساب. ادخل به، أو استعد كلمة المرور.",
+  "errDisabled": "هذا الحساب موقوف",
+  "errGoogleCancelled": "أُلغي الدخول بحساب Google",
+  "errGoogleSetup": "الدخول بحساب Google غير مهيأ لهذه النسخة. ادخل بالبريد وكلمة المرور.",
+  "errRecentLogin": "سجّل الخروج ثم ادخل من جديد، وأعد المحاولة",
+  "errInviteFormat": "رمز الدعوة أحرف إنجليزية وأرقام، من 6 خانات فأكثر",
+  "errInviteInvalid": "رمز الدعوة مستعمل أو منتهٍ أو ملغى. اطلب رمزًا جديدًا.",
+  "errImageTooBig": "الصورة كبيرة حتى بعد ضغطها. اختر صورة أصغر.",
+  "errFileTooBig": "الملف أكبر من 500 كيلوبايت، وهو أقصى ما يُرسل هنا",
+  "errTextTooLong": "النص أطول من المسموح",
+  "errEmptyPost": "اكتب شيئًا أو أضف صورة",
+  "errEmptyStory": "اكتب نصًا أو اختر صورة",
+  "errTooManyImages": "ست صور كحد أقصى",
+  "errMemberMissing": "لم يعد هذا العضو موجودًا",
+  "errAlreadyReported": "أبلغت عن هذا من قبل",
+  "errContentGone": "لم يعد هذا المحتوى موجودًا",
+  "errPrivatePost": "منشور خاص، لا يُرسل إلى غير جمهوره",
+  "errNotMember": "لست عضوًا في هذه المحادثة",
+  "errGroupName": "اسم المجموعة من حرف إلى 80 حرفًا",
+  "errOnlyAdmin": "أنت المشرف الوحيد. عيّن مشرفًا آخر قبل المغادرة.",
+  "errGroupCode": "رمز المجموعة غير صالح أو أُلغي أو انتهى",
+  "errPinLimit": "خمس رسائل مثبتة كحد أقصى",
+  "errBlockedByMe": "حظرت هذا العضو. ألغِ الحظر لتراسله.",
+  "errMic": "اسمح للتطبيق بالميكروفون من إعدادات الهاتف",
+  "errCamera": "اسمح للتطبيق بالكاميرا والميكروفون من إعدادات الهاتف",
+  "errLocation": "اسمح للتطبيق بالموقع، وشغّل خدمة الموقع",
+  "errNearbyDenied": "يحتاج الاتصال القريب إذن البلوتوث والأجهزة القريبة",
+  "errNearbyFailed": "لم يبدأ الاتصال القريب. شغّل البلوتوث والواي فاي والموقع.",
+  "errCallEnded": "انتهت المكالمة",
+  "errOpen": "لا تطبيق على هاتفك يفتح هذا",
+  "errUnknown": "حدث خطأ غير متوقع. أعد المحاولة.",
+  "errName": "اكتب اسمك كما يعرفك أصدقاؤك",
+  "introTitle1": "كهف لأصدقائك",
+  "introBody1": "منشورات وقصص ورسائل ومكالمات بين أشخاص يعرف بعضهم بعضًا.",
+  "introTitle2": "الباب بدعوة",
+  "introBody2": "لا يدخل أحد إلا برمز دعوة أو بموافقة المدير، ولا يرى ما في الداخل أحد من الخارج.",
+  "introTitle3": "رسائلك لأصحابها",
+  "introBody3": "لا يقرأ المحادثة إلا طرفاها، ولا يستثنى المدير. والمكالمة بين هاتفين مباشرة.",
+  "introNext": "التالي",
+  "introStart": "ابدأ",
+  "introSkip": "تخطَّ",
+  "signUpTitle": "حساب جديد",
+  "signUpName": "اسمك",
+  "signUpCode": "رمز الدعوة (اختياري)",
+  "signUpCodeNote": "برمز صالح تدخل فورًا. بلا رمز ينتظر طلبك موافقة المدير.",
+  "signUpAction": "أنشئ الحساب",
+  "forgotTitle": "استعادة كلمة المرور",
+  "forgotBody": "نرسل رابطًا إلى بريدك تختار منه كلمة جديدة.",
+  "forgotAction": "أرسل الرابط",
+  "forgotSent": "إن كان لهذا البريد حساب فسيصله الرابط",
+  "preparingTitle": "نجهّز مكانك",
+  "preparingBody": "نقرأ حسابك من الخادم.",
+  "failedTitle": "لم يكتمل تجهيز حسابك",
+  "pendingRecreated": "كان طلبك غير مكتمل فلم يصل إلى المدير. أرسلناه الآن من جديد.",
+  "pendingInviteRejected": "لم يُقبل رمز الدعوة، فسجّلنا طلبك بانتظار المدير. يمكنك إدخال رمز آخر هنا.",
+  "pendingStill": "ما زال طلبك بانتظار المدير",
+  "resendIn": "أعد الإرسال بعد {n} ث",
+  "@resendIn": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "resendDone": "أُرسل الرابط إلى {email}",
+  "@resendDone": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "rejectedTitle": "لم يُقبل طلبك",
+  "rejectedBody": "لم يوافق المدير على هذا الحساب. إن ظننت أنه خطأ فراسلنا.",
+  "suspendedTitle": "حسابك موقوف مؤقتًا",
+  "suspendedBody": "أوقف المدير حسابك. لا يصلك شيء من الكهف حتى يعيده.",
+  "bannedTitle": "حسابك محظور",
+  "bannedBody": "لم يعد لهذا الحساب مكان في الكهف.",
+  "contactSupport": "راسل الدعم",
+  "composeTitle": "منشور جديد",
+  "composeEdit": "تعديل المنشور",
+  "composeHint": "ماذا تشارك مع أصدقائك؟",
+  "composePublish": "انشر",
+  "composeSaved": "نُشر",
+  "composeQueued": "حُفظ على هاتفك، ويُنشر عند عودة الاتصال",
+  "composeImages": "الصور ({n} من 6)",
+  "@composeImages": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "composeAdd": "أضف صورًا",
+  "composeRemoveImage": "احذف الصورة {n}",
+  "@composeRemoveImage": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "composeAudience": "من يراه؟",
+  "composeMention": "أشر إلى أصدقاء",
+  "composeDiscardTitle": "تترك ما كتبته؟",
+  "composeDiscardBody": "لن يُحفظ هذا المنشور.",
+  "composeDiscard": "اتركه",
+  "audienceCustom": "أشخاص تختارهم",
+  "audienceMe": "أنا فقط",
+  "audienceAllNote": "كل من في الكهف",
+  "audienceCloseNote": "{n, plural, =0{قائمتك فارغة، أضف إليها من الإعدادات} =1{شخص واحد في قائمتك} =2{شخصان في قائمتك} few{{n} أشخاص في قائمتك} many{{n} شخصًا في قائمتك} other{{n} شخص في قائمتك}}",
+  "@audienceCloseNote": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "audienceMeNote": "لا يراه غيرك، ولا المدير",
+  "postTitle": "المنشور",
+  "postEdited": "معدّل",
+  "postGoneTitle": "لم يعد المنشور موجودًا",
+  "postGoneBody": "حذفه صاحبه، أو لم تعد من جمهوره.",
+  "postDeleteTitle": "حذف المنشور؟",
+  "postDeleteBody": "تُحذف معه صوره وتعليقاته، ولا يمكن استرجاعها.",
+  "postPin": "ثبّته أعلى الرئيسية",
+  "postUnpin": "ألغِ التثبيت",
+  "postShare": "إرسال إلى محادثة",
+  "postShared": "أُرسل المنشور",
+  "postVideo": "فيديو من نسخة سابقة. احفظه لتشاهده.",
+  "showMore": "اعرض النص كاملًا",
+  "imageOf": "صورة {n} من {total}",
+  "@imageOf": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "imageFailed": "تعذّر تحميل الصورة",
+  "report": "إبلاغ",
+  "commentsTitle": "التعليقات",
+  "commentsEmptyTitle": "لا تعليقات بعد",
+  "commentsEmptyBody": "اكتب أول تعليق على هذا المنشور.",
+  "commentHint": "اكتب تعليقًا…",
+  "commentReply": "رد",
+  "commentReplyTo": "رد على {name}",
+  "@commentReplyTo": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "commentDeleteTitle": "حذف التعليق؟",
+  "savedTitle": "المحفوظات",
+  "savedEmptyTitle": "لا محفوظات",
+  "savedEmptyBody": "اضغط «حفظ» تحت أي منشور فتجده هنا.",
+  "loadMore": "اعرض منشورات أقدم",
+  "reactHeart": "أحببته",
+  "reactLike": "موافق",
+  "reactLaugh": "أضحكني",
+  "reactWow": "أدهشني",
+  "reactSad": "أحزنني",
+  "reactFire": "رائع",
+  "reactPick": "اختر تفاعلًا",
+  "reportTitle": "الإبلاغ عن {what}",
+  "@reportTitle": {
+    "placeholders": {
+      "what": {
+        "type": "String"
+      }
+    }
+  },
+  "reportPost": "منشور",
+  "reportComment": "تعليق",
+  "reportStory": "قصة",
+  "reportMessage": "رسالة",
+  "reportUser": "عضو",
+  "reasonAbuse": "إساءة أو تنمّر",
+  "reasonPrivacy": "انتهاك خصوصية",
+  "reasonInappropriate": "محتوى غير لائق",
+  "reasonSpam": "إزعاج متكرر",
+  "reasonOther": "سبب آخر",
+  "reportNote": "توضيح (اختياري)",
+  "reportPrivacy": "يصل إلى المدير اسمك وجزء من النص. لا يعرف الطرف الآخر من أبلغ.",
+  "reportSend": "أرسل البلاغ",
+  "reportDone": "وصل بلاغك إلى المدير",
+  "storyCompose": "قصة جديدة",
+  "storyHint": "اكتب قصتك…",
+  "storyPhoto": "صورة",
+  "storyCamera": "الكاميرا",
+  "storyRemovePhoto": "احذف الصورة",
+  "storyPublish": "انشر القصة",
+  "storyPublished": "نُشرت قصتك، وتنطفئ بعد 24 ساعة",
+  "storyBackground": "خلفية {n}",
+  "@storyBackground": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "storyAudience": "يراها كل من في الكهف، ما عدا من أخفيت عنهم قصصك ومن حظرتهم.",
+  "storiesEmptyTitle": "الجدار مظلم اليوم",
+  "storiesEmptyBody": "لا قصص بعد. أشعل أول ضوء.",
+  "storyReplyHint": "رد على {name}…",
+  "@storyReplyHint": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "storyReplied": "وصل ردك إلى محادثتكما",
+  "storyViews": "{n, plural, =0{لم يشاهدها أحد بعد} =1{شاهدها شخص واحد} =2{شاهدها شخصان} few{شاهدها {n} أشخاص} many{شاهدها {n} شخصًا} other{شاهدها {n} شخص}}",
+  "@storyViews": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "storyDeleteTitle": "حذف القصة؟",
+  "storyDeleteBody": "تختفي عند الجميع الآن.",
+  "storyMute": "كتم القصص",
+  "storyMuted": "كُتمت قصص {name}",
+  "@storyMuted": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "storyNext": "القصة التالية",
+  "storyPrevious": "القصة السابقة",
+  "storyArchive": "أرشيف قصصي",
+  "storyArchiveEmptyTitle": "الأرشيف فارغ",
+  "storyArchiveEmptyBody": "تنتقل قصصك إلى هنا بعد أن تنطفئ، ولا يراها غيرك.",
+  "exploreTitle": "استكشاف",
+  "exploreHint": "ابحث عن عضو أو منشور",
+  "exploreMembers": "الأعضاء",
+  "exploreOnline": "هنا الآن",
+  "explorePosts": "المنشورات",
+  "exploreEmptyTitle": "لا نتائج",
+  "exploreEmptyBody": "لا عضو ولا منشور يطابق «{q}». يشمل البحث آخر {n} منشورًا.",
+  "@exploreEmptyBody": {
+    "placeholders": {
+      "q": {
+        "type": "String"
+      },
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "exploreAloneTitle": "أنت أول من دخل",
+  "exploreAloneBody": "حين يدخل أصدقاؤك الكهف تجدهم هنا.",
+  "seenAt": "آخر ظهور {when}",
+  "@seenAt": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "seenHidden": "آخر ظهور مخفي",
+  "timeNow": "الآن",
+  "timeMinutes": "{n, plural, =1{قبل دقيقة} =2{قبل دقيقتين} few{قبل {n} دقائق} many{قبل {n} دقيقة} other{قبل {n} دقيقة}}",
+  "@timeMinutes": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "timeHours": "{n, plural, =1{قبل ساعة} =2{قبل ساعتين} few{قبل {n} ساعات} many{قبل {n} ساعة} other{قبل {n} ساعة}}",
+  "@timeHours": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "timeDays": "{n, plural, =2{قبل يومين} few{قبل {n} أيام} many{قبل {n} يومًا} other{قبل {n} يوم}}",
+  "@timeDays": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "yesterday": "أمس",
+  "yesterdayAt": "أمس {time}",
+  "@yesterdayAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "memberFallback": "عضو",
+  "meTitle": "حسابي",
+  "meEdit": "تعديل الملف",
+  "meSettings": "الإعدادات",
+  "meSaved": "المحفوظات",
+  "meAdmin": "إدارة الدائرة",
+  "meNearby": "قريب بلا نت",
+  "mePosts": "منشوراتي",
+  "mePostsEmptyTitle": "لم تنشر بعد",
+  "mePostsEmptyBody": "ما تنشره يجتمع هنا.",
+  "friendPostsEmptyTitle": "لا منشورات تراها",
+  "friendPostsEmptyBody": "ما يُشارَك معك من {name} تجده هنا.",
+  "@friendPostsEmptyBody": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "profileBio": "نبذة",
+  "profileBioHint": "سطر يعرّف أصدقاءك بك",
+  "profilePhoto": "غيّر الصورة",
+  "profileSaved": "حُفظ ملفك",
+  "blockAction": "حظر",
+  "unblockAction": "ألغِ الحظر",
+  "blockTitle": "حظر {name}؟",
+  "@blockTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "blockBody": "لن تصلك من هذا الحساب رسائل ولا مكالمات، ولن ترى ما يُنشر منه. لا يصل إشعار بذلك.",
+  "blockedNote": "حظرت هذا العضو، فلا رسائل ولا مكالمات بينكما.",
+  "muteAction": "كتم الإشعارات",
+  "unmuteAction": "ألغِ الكتم",
+  "closeAdd": "إضافة إلى المقربين",
+  "closeRemove": "إزالة من المقربين",
+  "chatsEmptyTitle": "لا محادثات بعد",
+  "chatsEmptyBody": "اختر صديقًا وابدأ الكلام.",
+  "chatsEmptyAction": "ابدأ محادثة",
+  "chatsNoResult": "لا محادثة تطابق «{q}»",
+  "@chatsNoResult": {
+    "placeholders": {
+      "q": {
+        "type": "String"
+      }
+    }
+  },
+  "chatsErrorTitle": "تعذّر جلب محادثاتك",
+  "chatStart": "ابدأ الكلام",
+  "chatYou": "أنت: {text}",
+  "@chatYou": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "chatPin": "ثبّتها أعلى القائمة",
+  "chatUnpin": "ألغِ تثبيتها",
+  "chatMute": "اكتم إشعاراتها",
+  "chatUnmute": "ألغِ كتمها",
+  "chatPinned": "مثبتة",
+  "chatMuted": "مكتومة",
+  "joinGroup": "انضم برمز",
+  "joinTitle": "الانضمام إلى مجموعة",
+  "joinHint": "الصق رمز المجموعة",
+  "joinAction": "انضم",
+  "newChatTitle": "محادثة جديدة",
+  "newChatEmptyTitle": "لا أحد لتراسله بعد",
+  "newChatEmptyBody": "تظهر هنا أسماء الأعضاء الذين وافق عليهم المدير.",
+  "chatEmptyTitle": "قل مرحبًا",
+  "chatEmptyBody": "لا يقرأ هذه المحادثة إلا أعضاؤها.",
+  "chatErrorTitle": "تعذّر جلب الرسائل",
+  "messageDeleted": "حُذفت الرسالة",
+  "messageEdited": "معدّلة",
+  "messageDelivered": "وصلت",
+  "messageFailed": "لم تُرسل. اضغط للخيارات.",
+  "messageRetry": "أعد الإرسال",
+  "messageDiscard": "احذفها من هذا الهاتف",
+  "messageReply": "رد",
+  "messageCopy": "انسخ النص",
+  "messagePin": "ثبّتها",
+  "messageUnpin": "ألغِ التثبيت",
+  "messageDeleteAll": "احذفها للجميع",
+  "messageDeleteTitle": "حذف الرسالة للجميع؟",
+  "messageDeleteBody": "يُمحى محتواها عند كل الأطراف.",
+  "messageEditTitle": "تعديل الرسالة",
+  "messagePinnedBar": "رسالة مثبتة",
+  "messageTooOld": "الرسالة أقدم من آخر {n} رسالة",
+  "@messageTooOld": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "messageJump": "إلى أحدث رسالة",
+  "replyingTo": "رد على {name}",
+  "@replyingTo": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "replyCancel": "ألغِ الرد",
+  "attachPhoto": "صورة",
+  "attachCamera": "الكاميرا",
+  "attachVideo": "فيديو قصير",
+  "attachFile": "ملف",
+  "attachLocation": "موقعي",
+  "attachLimit": "أقصى حجم للفيديو أو الملف 500 كيلوبايت، لأن التخزين مجاني.",
+  "kindImage": "صورة",
+  "kindVoice": "رسالة صوتية",
+  "kindVideo": "فيديو",
+  "kindFile": "ملف",
+  "kindLocation": "موقع",
+  "kindPost": "منشور",
+  "openMap": "افتح في الخرائط",
+  "saveFile": "احفظه على هاتفك",
+  "fileSaved": "حُفظ الملف",
+  "openPost": "افتح المنشور",
+  "recording": "يسجّل {time}",
+  "@recording": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "recordCancel": "ألغِ التسجيل",
+  "recordSend": "أرسل التسجيل",
+  "stopVoice": "إيقاف",
+  "chatSearch": "بحث في المحادثة",
+  "chatSearchNote": "يشمل البحث آخر {n} رسالة.",
+  "@chatSearchNote": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "chatSearchEmpty": "لا رسالة تطابق «{q}»",
+  "@chatSearchEmpty": {
+    "placeholders": {
+      "q": {
+        "type": "String"
+      }
+    }
+  },
+  "blockedComposer": "حظرت هذا العضو. ألغِ الحظر من ملفه لتراسله.",
+  "groupNew": "مجموعة جديدة",
+  "groupName": "اسم المجموعة",
+  "groupMembers": "الأعضاء",
+  "groupPick": "اختر عضوًا واحدًا على الأقل",
+  "groupCreate": "أنشئ المجموعة",
+  "groupInfo": "المجموعة",
+  "groupRename": "غيّر الاسم",
+  "groupPhoto": "غيّر الصورة",
+  "groupAdd": "أضف أعضاء",
+  "groupAdminBadge": "مشرف",
+  "groupPromote": "تعيين للإشراف",
+  "groupDemote": "إزالة الإشراف",
+  "groupRemove": "إخراج من المجموعة",
+  "groupRemoveTitle": "إخراج {name}؟",
+  "@groupRemoveTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "groupRemoveBody": "لا عودة برمز بعد الإخراج، بل بإضافة من مشرف فقط.",
+  "groupLeave": "غادر المجموعة",
+  "groupLeaveTitle": "مغادرة المجموعة؟",
+  "groupLeaveBody": "لن تصلك رسائلها بعد الآن.",
+  "groupInvite": "رمز الانضمام",
+  "groupInviteNone": "لا رمز فعّال",
+  "groupInviteNote": "صالح أسبوعًا. الرمز الجديد يلغي القديم.",
+  "groupInviteNew": "أنشئ رمزًا",
+  "groupInviteRevoke": "ألغِ الرمز",
+  "groupLog": "سجل التغييرات",
+  "groupCallNote": "المكالمات بين شخصين فقط. الجماعية تحتاج خادمًا مدفوعًا.",
+  "membersCount": "{n, plural, =0{لا أعضاء} =1{عضو واحد} =2{عضوان} few{{n} أعضاء} many{{n} عضوًا} other{{n} عضو}}",
+  "@membersCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "logRename": "{actor}: تغيير الاسم إلى «{target}»",
+  "@logRename": {
+    "placeholders": {
+      "actor": {
+        "type": "String"
+      },
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "logAvatar": "{actor}: تغيير صورة المجموعة",
+  "@logAvatar": {
+    "placeholders": {
+      "actor": {
+        "type": "String"
+      }
+    }
+  },
+  "logAdd": "{actor}: إضافة {target}",
+  "@logAdd": {
+    "placeholders": {
+      "actor": {
+        "type": "String"
+      },
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "logRemove": "{actor}: إخراج {target}",
+  "@logRemove": {
+    "placeholders": {
+      "actor": {
+        "type": "String"
+      },
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "logPromote": "{actor}: تعيين {target} للإشراف",
+  "@logPromote": {
+    "placeholders": {
+      "actor": {
+        "type": "String"
+      },
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "logDemote": "{actor}: إزالة إشراف {target}",
+  "@logDemote": {
+    "placeholders": {
+      "actor": {
+        "type": "String"
+      },
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "logLeave": "{actor}: مغادرة المجموعة",
+  "@logLeave": {
+    "placeholders": {
+      "actor": {
+        "type": "String"
+      }
+    }
+  },
+  "logJoin": "{actor}: انضمام برمز",
+  "@logJoin": {
+    "placeholders": {
+      "actor": {
+        "type": "String"
+      }
+    }
+  },
+  "callsTitle": "المكالمات",
+  "callsEmptyTitle": "لا مكالمات بعد",
+  "callsEmptyBody": "افتح ملف صديق واختر مكالمة صوتية أو فيديو.",
+  "callsEmptyAction": "اختر صديقًا",
+  "callsLimits": "يرنّ الهاتف والتطبيق مفتوح فقط، وبعض الشبكات تمنع الاتصال المباشر.",
+  "callStarting": "نبدأ الاتصال…",
+  "callConnecting": "يتصل الهاتفان…",
+  "callRestoring": "انقطع الصوت، نستعيده…",
+  "callIncomingVoice": "مكالمة صوتية واردة",
+  "callIncomingVideo": "مكالمة فيديو واردة",
+  "callAccept": "رد",
+  "callReject": "ارفض",
+  "callRejected": "رُفضت المكالمة",
+  "callEnded": "انتهت المكالمة",
+  "callMissed": "لم يُرد عليها",
+  "callNoPath": "تعذّر الاتصال المباشر بين الشبكتين. جرّب شبكة أخرى.",
+  "callDropped": "انقطع الاتصال",
+  "callUnmute": "ألغِ الكتم",
+  "callLogOut": "صادرة",
+  "callLogIn": "واردة",
+  "callLogMissed": "فائتة",
+  "callLogRejected": "مرفوضة",
+  "callAgain": "اتصل",
+  "notificationsEmptyTitle": "لا جديد",
+  "notificationsEmptyBody": "يظهر هنا من تفاعل معك أو علّق أو أشار إليك.",
+  "notificationsNew": "جديدة",
+  "notificationsOld": "سابقة",
+  "notifyLike": "تفاعل مع منشورك",
+  "notifyComment": "تعليق على منشورك",
+  "notifyReply": "رد على تعليقك",
+  "notifyMention": "إشارة إليك في منشور",
+  "notifyMessages": "{n, plural, =1{رسالة جديدة} =2{رسالتان جديدتان} few{{n} رسائل جديدة} many{{n} رسالة جديدة} other{{n} رسالة جديدة}}",
+  "@notifyMessages": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "notifyStory": "تفاعل مع قصتك",
+  "notifyGroup": "إضافتك إلى مجموعة",
+  "notifyCall": "مكالمة لك",
+  "notificationsLimit": "لا تصل الإشعارات والتطبيق مغلق: إرسالها يحتاج خادمًا.",
+  "settingsTitle": "الإعدادات",
+  "settingsLook": "المظهر",
+  "themeSystem": "كالهاتف",
+  "themeLight": "نهار",
+  "themeDark": "ليل",
+  "reduceMotion": "تقليل الحركة",
+  "reduceMotionNote": "يوقف كل حركة في التطبيق",
+  "settingsPrivacy": "الخصوصية",
+  "hidePresence": "إخفاء ظهوري",
+  "hidePresenceNote": "لا يعرف أحد متى كنت هنا",
+  "closeList": "الأصدقاء المقربون",
+  "hiddenList": "إخفاء قصصي عن",
+  "storyMutedList": "قصص كتمتها",
+  "blockedList": "المحظورون",
+  "mutedList": "من كتمت إشعاراتهم",
+  "listCount": "{n, plural, =0{لا أحد} =1{شخص واحد} =2{شخصان} few{{n} أشخاص} many{{n} شخصًا} other{{n} شخص}}",
+  "@listCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsNotify": "الإشعارات التي تراها",
+  "notifKindSocial": "التفاعلات والتعليقات",
+  "notifKindMessages": "الرسائل",
+  "notifKindStories": "القصص",
+  "notifKindCalls": "المكالمات",
+  "settingsAccount": "الحساب",
+  "changePassword": "تغيير كلمة المرور",
+  "passwordCurrent": "كلمة المرور الحالية",
+  "passwordNew": "كلمة المرور الجديدة",
+  "passwordChanged": "تغيّرت كلمة المرور",
+  "passwordGoogle": "تدخل بحساب Google، فلا كلمة مرور هنا",
+  "signOutAll": "تسجيل الخروج من كل الأجهزة",
+  "signOutAllBody": "تتوقف كل الأجهزة عن القراءة فورًا، ومنها هذا الهاتف.",
+  "signOutTitle": "تسجيل الخروج؟",
+  "signOutBody": "تبقى بياناتك محفوظة، وتدخل متى شئت.",
+  "deleteAccount": "حذف الحساب",
+  "deleteAccountBody": "لا يحذف التطبيق الحساب وحده: منشوراتك ورسائلك في أماكن كثيرة، وحذف ناقص أسوأ من عدمه. راسلنا من بريد حسابك فيحذفه المدير يدويًا.",
+  "settingsAbout": "عن الكهف",
+  "aboutBody": "تطبيق خاص لدائرة أصدقاء. لا إعلانات ولا متابعة ولا حسابات عامة.",
+  "version": "الإصدار {v}",
+  "@version": {
+    "placeholders": {
+      "v": {
+        "type": "String"
+      }
+    }
+  },
+  "supportEmail": "بريد الدعم",
+  "pickSearch": "ابحث بالاسم",
+  "pickDone": "تم ({n})",
+  "@pickDone": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "pickEmptyTitle": "لا أحد هنا بعد",
+  "pickEmptyBody": "يظهر هنا الأعضاء المعتمدون.",
+  "nearbyTitle": "قريب بلا نت",
+  "nearbyLead": "رسائل بين هاتفين قريبين، بلا إنترنت.",
+  "nearbyUntested": "ميزة تجريبية: لم تُجرَّب بعد على هاتفين حقيقيين.",
+  "nearbyPermission": "يطلب أندرويد إذن البلوتوث والأجهزة القريبة، وفي الهواتف الأقدم إذن الموقع. نستعملها لإيجاد هاتف صديقك فقط.",
+  "nearbyShow": "أظهر هاتفي",
+  "nearbyShowing": "هاتفك ظاهر، انتظر صديقك",
+  "nearbyFind": "ابحث عن صديق",
+  "nearbyFinding": "نبحث حولك…",
+  "nearbyFound": "هواتف قريبة",
+  "nearbyConnect": "اتصل",
+  "nearbyVerifyTitle": "اتصال من {name}",
+  "@nearbyVerifyTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "nearbyVerifyBody": "تأكدا أن هذا الرمز نفسه على الهاتفين:",
+  "nearbyAccept": "الرمز مطابق",
+  "nearbyConnected": "متصلان بلا إنترنت",
+  "nearbyLost": "انقطع الاتصال القريب",
+  "nearbyRefused": "لم يكتمل الاتصال",
+  "nearbyHint": "رسالة بلا إنترنت…",
+  "nearbyNotSaved": "لا تُحفظ هذه الرسائل: تختفي بإغلاق الشاشة.",
+  "nearbyStop": "أوقف",
+  "adminMembersEmpty": "لا أعضاء بعد",
+  "adminReportsEmptyTitle": "لا بلاغات مفتوحة",
+  "adminReportsEmptyBody": "حين يبلّغ عضو عن محتوى يظهر هنا مع سببه.",
+  "adminInvitesEmptyTitle": "لا دعوات بعد",
+  "adminInvitesEmptyBody": "أنشئ رمزًا وأرسله إلى صديقك فيدخل فورًا.",
+  "adminLogEmptyTitle": "السجل فارغ",
+  "adminLogEmptyBody": "يُسجَّل هنا كل قرار إداري، ولا يمكن تعديله.",
+  "adminNoEmail": "البريد غير متاح",
+  "adminApproveTitle": "قبول {name}؟",
+  "@adminApproveTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "adminApproveBody": "يدخل الكهف فورًا ويرى المنشورات العامة.",
+  "adminRejectTitle": "رفض {name}؟",
+  "@adminRejectTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "adminRejectBody": "لا يدخل، ويستطيع مراسلة الدعم.",
+  "adminApproved": "قُبل طلب {name}",
+  "@adminApproved": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "adminRejected": "رُفض طلب {name}",
+  "@adminRejected": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "adminDone": "نُفّذ القرار وسُجّل",
+  "adminYou": "أنت",
+  "statusPending": "معلّق",
+  "statusApproved": "معتمد",
+  "statusRejected": "مرفوض",
+  "statusSuspended": "موقوف",
+  "statusBanned": "محظور",
+  "roleAdmin": "مدير",
+  "roleMember": "عضو",
+  "actPromote": "تعيين للإدارة",
+  "actDemote": "إزالة الإدارة",
+  "actSuspend": "إيقاف مؤقت",
+  "actBan": "حظر من الكهف",
+  "actRestore": "إعادة إلى الكهف",
+  "actRevoke": "إنهاء الجلسات على كل الأجهزة",
+  "actConfirm": "{action}: {name}؟",
+  "@actConfirm": {
+    "placeholders": {
+      "action": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "actConfirmBody": "يُسجَّل القرار باسمك في السجل.",
+  "reportBy": "بلاغ من {name}",
+  "@reportBy": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "reportAbout": "عن {what} لـ{name}",
+  "@reportAbout": {
+    "placeholders": {
+      "what": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "reportRemove": "احذف المحتوى",
+  "reportDismiss": "أغلق البلاغ",
+  "reportRemoveTitle": "حذف المحتوى المبلَّغ عنه؟",
+  "reportRemoveBody": "يُحذف نهائيًا ويُسجَّل القرار.",
+  "reportUnverified": "النص كما أرسله المبلّغ، ولم يتحقق منه الخادم.",
+  "inviteNew": "دعوة جديدة",
+  "inviteUses": "كم شخصًا يدخل بها؟",
+  "inviteExpiry": "متى تنتهي؟",
+  "inviteDay": "بعد يوم",
+  "inviteWeek": "بعد أسبوع",
+  "inviteNever": "لا تنتهي",
+  "inviteCreate": "أنشئ الرمز",
+  "inviteUsed": "استُعمل {n} من {total}",
+  "@inviteUsed": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "inviteActive": "فعّالة",
+  "inviteEnded": "منتهية",
+  "inviteRevoked": "ملغاة",
+  "inviteFull": "اكتملت",
+  "inviteRevoke": "ألغِها",
+  "inviteRevokeTitle": "إلغاء الدعوة {code}؟",
+  "@inviteRevokeTitle": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "inviteRevokeBody": "لن يدخل بها أحد بعد الآن. من دخل يبقى.",
+  "inviteShare": "انسخ رسالة الدعوة",
+  "inviteMessage": "أدعوك إلى تطبيق «الكهف». رمز دعوتك: {code}",
+  "@inviteMessage": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "auditStatus": "{actor}: حالة {target} من «{from}» إلى «{to}»",
+  "@auditStatus": {
+    "placeholders": {
+      "actor": {
+        "type": "String"
+      },
+      "target": {
+        "type": "String"
+      },
+      "from": {
+        "type": "String"
+      },
+      "to": {
+        "type": "String"
+      }
+    }
+  },
+  "auditPromote": "{actor}: تعيين {target} للإدارة",
+  "@auditPromote": {
+    "placeholders": {
+      "actor": {
+        "type": "String"
+      },
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "auditDemote": "{actor}: إزالة إدارة {target}",
+  "@auditDemote": {
+    "placeholders": {
+      "actor": {
+        "type": "String"
+      },
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "auditRevoke": "{actor}: إنهاء جلسات {target}",
+  "@auditRevoke": {
+    "placeholders": {
+      "actor": {
+        "type": "String"
+      },
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "auditReportRemoved": "{actor}: حذف محتوى لـ{target} بعد بلاغ",
+  "@auditReportRemoved": {
+    "placeholders": {
+      "actor": {
+        "type": "String"
+      },
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "auditReportDismissed": "{actor}: إغلاق بلاغ عن {target}",
+  "@auditReportDismissed": {
+    "placeholders": {
+      "actor": {
+        "type": "String"
+      },
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "archiveDeleteBody": "تُحذف من أرشيفك نهائيًا.",
+  "nearbyTooLong": "الرسالة أطول من أن تُرسل بلا إنترنت",
+  "muteNote": "لا تظهر لك إشعارات هذا الحساب، ولا يصل خبر بذلك.",
+  "memberGone": "هذا العضو لم يعد في الدائرة",
+  "hiddenListNote": "لا يرى هؤلاء قصصك الجديدة، ولا يعرفون ذلك.",
+  "closeListNote": "من يرى منشوراتك المخصصة للمقربين. لا يعرف أحد أنه فيها.",
+  "listAdd": "اختر الأعضاء",
+  "listEmpty": "لا أحد هنا",
+  "listRemove": "أزل",
+  "notifyOther": "تفاعل جديد",
+  "exploreAll": "كل الأعضاء",
+  "adminMembersSearch": "ابحث عن عضو"
 }

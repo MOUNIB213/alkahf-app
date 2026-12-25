@@ -124,6 +124,7 @@
     "fromName": "ali",
     "kind": "message",
     "text": "hi",
+    "target": "",
     "read": false,
     "createdAt": 1
   }

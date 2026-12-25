@@ -516,3 +516,47 @@ test('دفعة قراءة رسائل كما يرسلها التطبيق', async 
   for (let i = 0; i < 8; i++) b.update(doc(d, `conversations/ali_sara/messages/r${i}`), { readBy: arrayUnion('sara') });
   await ok(b.commit());
 });
+
+// ---- ربط التصميم الجديد
+test('الترقية وإزالة الإدارة بسجل مطابق، ولا أحد يغيّر دور نفسه', async () => {
+  await ok(moderate(as('boss'), 'boss', 'ali', 'approved', { usr: { role: 'admin' }, log: { action: 'promote' } }));
+  await ok(moderate(as('boss'), 'boss', 'ali', 'approved', { usr: { role: 'member' }, from: { role: 'admin' }, log: { action: 'demote' }, id: 'L2' }));
+  await no(moderate(as('boss'), 'boss', 'boss', 'approved', { usr: { role: 'member' }, from: { role: 'admin' }, id: 'L3' }));
+  await no(moderate(as('sara'), 'sara', 'sara', 'approved', { usr: { role: 'admin' }, id: 'L4' }));
+  await no(updateDoc(doc(as('boss'), 'users/ali'), { role: 'admin' }));
+});
+
+test('حساب بلا وثيقة: ينشئها صاحبها معلّقة، فيراها المدير مع بريده', async () => {
+  const d = as('lost');
+  await ok(getDoc(doc(d, 'users/lost')));
+  await ok(setDoc(doc(d, 'users/lost'), newUser({ name: 'lost' })));
+  await ok(setDoc(doc(d, 'users/lost/private/contact'), { email: 'lost@x.x' }));
+  const pending = await ok(getDocs(query(collection(as('boss'), 'users'), where('status', '==', 'pending'))));
+  if (!pending.docs.some((x) => x.id === 'lost')) throw new Error('الطلب لا يظهر للمدير');
+  await ok(getDoc(doc(as('boss'), 'users/lost/private/contact')));
+  await no(getDoc(doc(as('sara'), 'users/lost/private/contact')));
+});
+
+test('تثبيت المحادثات في قائمتي الخاصة وحدي', async () => {
+  await ok(setDoc(doc(as('ali'), 'users/ali/private/account'), { pinnedConvIds: ['ali_sara'] }, { merge: true }));
+  await no(setDoc(doc(as('ali'), 'users/ali/private/account'), { pinnedConvIds: Array(51).fill('x') }, { merge: true }));
+  await no(getDoc(doc(as('sara'), 'users/ali/private/account')));
+});
+
+test('الإشعار يحمل مسارًا محدود الطول، ويُقرأ الأحدث أولًا بلا فهرس', async () => {
+  const n = (o = {}) => ({ toId: 'ali', fromId: 'sara', fromName: 'sara', kind: 'like', text: 't', target: 'posts/p', read: false, createdAt: now(), ...o });
+  await ok(setDoc(doc(as('sara'), `notifications/${rid(now())}`), n()));
+  await no(setDoc(doc(as('sara'), 'notifications/x1'), n({ target: 'x'.repeat(201) })));
+  await no(setDoc(doc(as('sara'), 'notifications/x2'), n({ extra: 1 })));
+  const { documentId, startAt } = await import('firebase/firestore');
+  await ok(getDocs(query(collection(as('ali'), 'notifications'), where('toId', '==', 'ali'), orderBy(documentId()), startAt('7'), limit(80))));
+  await ok(getDocs(query(collection(as('ali'), 'calls'), where('participants', 'array-contains', 'ali'), orderBy(documentId()), startAt('7'), limit(60))));
+});
+
+test('لا حقول مجهولة في المنشور والتعليق والقصة والرسالة والمكالمة', async () => {
+  const d = as('ali'), t = now();
+  await no(setDoc(doc(d, 'posts/n1'), post('ali', { pinned: true })));
+  await no(setDoc(doc(d, `stories/${rid(t)}`), story('ali', ['ali'], { createdAt: t, x: 1 })));
+  await no(setDoc(doc(d, 'conversations/ali_sara/messages/n1'), msg('ali', { x: 1 })));
+  await no(setDoc(doc(d, 'calls/n1'), call({ x: 1 })));
+});

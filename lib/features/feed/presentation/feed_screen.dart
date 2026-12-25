@@ -1,147 +1,151 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:lucide_icons_flutter/lucide_icons_600.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../app/providers.dart';
+import '../../../app/router.dart';
 import '../../../core/design/components.dart';
-import '../../../core/design/motion.dart';
 import '../../../core/design/pressable.dart';
 import '../../../core/design/tokens.dart';
+import '../../../core/errors.dart';
+import '../../../core/ui/widgets.dart';
+import '../../../domain/models.dart';
 import '../../../l10n/gen/strings.dart';
 import '../../stories/presentation/story_niche.dart';
-
-class PostItem {
-  const PostItem({
-    required this.id,
-    required this.author,
-    required this.time,
-    required this.text,
-    this.avatar,
-    this.images = const [],
-    this.likes = 0,
-    this.comments = 0,
-    this.liked = false,
-    this.saved = false,
-    this.pinned = false,
-    this.online = false,
-    this.closeOnly = false,
-  });
-  final String id, author, time, text;
-  final ImageProvider? avatar;
-  final List<ImageProvider> images;
-  final int likes, comments;
-  final bool liked, saved, pinned, online, closeOnly;
-}
-
-enum FeedState { loading, ready, error }
+import 'post_slab.dart';
 
 /// الرئيسية: ألواح حجر بعرض الشاشة يفصلها ظل، لا بطاقات متشابهة.
-class FeedScreen extends StatelessWidget {
-  const FeedScreen({
-    super.key,
-    required this.me,
-    this.state = FeedState.ready,
-    this.posts = const [],
-    this.stories = const [],
-    this.unreadNotifications = 0,
-    this.onRefresh,
-  });
-  final String me;
-  final FeedState state;
-  final List<PostItem> posts;
-  final List<StoryItem> stories;
-  final int unreadNotifications;
-  final Future<void> Function()? onRefresh;
+class FeedScreen extends ConsumerStatefulWidget {
+  const FeedScreen({super.key});
+
+  @override
+  ConsumerState<FeedScreen> createState() => _FeedScreenState();
+}
+
+class _FeedScreenState extends ConsumerState<FeedScreen> {
+  final _scroll = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(() {
+      if (_scroll.position.extentAfter < 900) _more();
+    });
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _more() {
+    final posts = ref.read(postsProvider);
+    final limit = ref.read(feedLimitProvider);
+    // صفحة ناقصة = وصلنا إلى الآخر؛ وصفحة قيد الجلب لا تُطلب مرتين.
+    if (posts.isLoading || (posts.value?.length ?? 0) < limit) return;
+    ref.read(feedLimitProvider.notifier).more();
+  }
+
+  Future<void> _refresh() async {
+    ref
+      ..invalidate(postsProvider)
+      ..invalidate(storiesProvider)
+      ..invalidate(pinnedPostProvider);
+    try {
+      await ref.read(postsProvider.future);
+    } catch (_) {
+      // الخطأ يظهر في القائمة نفسها.
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final t = context.cave;
     final s = CaveStrings.of(context);
+    final posts = ref.watch(postsProvider);
+    final pinned = ref.watch(pinnedPostProvider).value;
+    final blocked = ref.watch(meProvider.select((u) => u?.blockedIds)) ?? [];
+    final list = [
+      for (final p in posts.value ?? const <Post>[])
+        if (p.id != pinned?.id && !blocked.contains(p.authorId)) p,
+    ];
+    final empty = posts.hasValue && list.isEmpty && pinned == null;
     return Column(
       children: [
-        Container(
-          height: 68 + MediaQuery.paddingOf(context).top,
-          color: t.surface,
-          padding: EdgeInsetsDirectional.only(
-            top: MediaQuery.paddingOf(context).top,
-            start: 16,
-            end: 4,
-          ),
-          child: Row(
-            children: [
-              CaveWordmark(s.appName, size: 27),
-              const Spacer(),
-              LabeledIcon(
-                icon: LucideIcons.plus,
-                label: s.create,
-                onTap: () {},
-              ),
-              LabeledIcon(
-                icon: LucideIcons.phone,
-                label: s.calls,
-                onTap: () {},
-              ),
-              LabeledIcon(
-                icon: LucideIcons.bell,
-                label: s.notifications,
-                badge: unreadNotifications,
-                onTap: () {},
-              ),
-            ],
-          ),
-        ),
+        _bar(t, s),
         Expanded(
           child: RefreshIndicator(
             color: t.onPrimary,
             backgroundColor: t.primary,
-            onRefresh: onRefresh ?? () async {},
-            child: ListView(
-              padding: EdgeInsets.zero,
-              children: [
-                ColoredBox(
-                  color: t.surface,
-                  child: Column(
-                    children: [
-                      if (state == FeedState.ready) _stories(context),
-                      if (state == FeedState.loading) const _StoryBones(),
-                      _composer(context, t, s),
-                    ],
+            onRefresh: _refresh,
+            child: CustomScrollView(
+              controller: _scroll,
+              physics: const AlwaysScrollableScrollPhysics(),
+              slivers: [
+                SliverToBoxAdapter(
+                  child: ColoredBox(
+                    color: t.surface,
+                    child: Column(
+                      children: [const _StoryStrip(), _composer(t, s)],
+                    ),
                   ),
                 ),
-                ...switch (state) {
-                  FeedState.loading => [
-                    CaveSkeleton(
-                      label: s.loading,
-                      child: const Column(
-                        children: [_PostBones(), _PostBones(image: true)],
-                      ),
+                if (pinned != null)
+                  SliverToBoxAdapter(
+                    child: PostSlab(
+                      key: ValueKey('pinned-${pinned.id}'),
+                      post: pinned,
+                      pinned: true,
                     ),
-                  ],
-                  FeedState.error => [
-                    CaveNotice(
+                  ),
+                if (!posts.hasValue && posts.hasError)
+                  SliverToBoxAdapter(
+                    child: CaveNotice(
                       error: true,
-                      icon: LucideIcons.wifiOff,
+                      icon: LucideIcons.cloudOff,
                       title: s.feedErrorTitle,
-                      body: s.feedErrorBody,
+                      body: caveErrorText(s, posts.error!),
                       action: s.retry,
                       actionIcon: LucideIcons.refreshCw,
-                      onAction: () {},
+                      onAction: () => ref.invalidate(postsProvider),
                     ),
-                  ],
-                  FeedState.ready when posts.isEmpty => [
-                    CaveNotice(
+                  )
+                else if (!posts.hasValue)
+                  SliverToBoxAdapter(
+                    child: CaveSkeleton(
+                      label: s.loading,
+                      child: const Column(
+                        children: [PostBones(), PostBones(image: true)],
+                      ),
+                    ),
+                  )
+                else if (empty)
+                  SliverToBoxAdapter(
+                    child: CaveNotice(
                       icon: LucideIcons.image,
                       title: s.feedEmptyTitle,
                       body: s.feedEmptyBody,
                       action: s.feedEmptyAction,
                       actionIcon: LucideIcons.plus,
-                      onAction: () {},
+                      onAction: () => context.push(Routes.compose),
                     ),
-                  ],
-                  FeedState.ready => [
-                    for (final p in posts)
-                      PostSlab(key: ValueKey(p.id), post: p),
-                  ],
-                },
+                  )
+                else
+                  SliverList.builder(
+                    itemCount: list.length,
+                    itemBuilder: (_, i) =>
+                        PostSlab(key: ValueKey(list[i].id), post: list[i]),
+                  ),
+                if (posts.hasValue && posts.isLoading)
+                  SliverToBoxAdapter(
+                    child: CaveSkeleton(
+                      label: s.loading,
+                      child: const PostBones(),
+                    ),
+                  ),
+                const SliverToBoxAdapter(child: SizedBox(height: 24)),
               ],
             ),
           ),
@@ -150,325 +154,134 @@ class FeedScreen extends StatelessWidget {
     );
   }
 
-  Widget _stories(BuildContext context) => SizedBox(
-    height: 104 + MediaQuery.textScalerOf(context).scale(22),
-    child: ListView(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
-      children: [
-        AddStoryNiche(onTap: () {}),
-        for (final e in stories) ...[
-          const SizedBox(width: 10),
-          StoryNiche(story: e, onTap: () {}),
-        ],
-      ],
+  Widget _bar(CaveTokens t, CaveStrings s) => Container(
+    height: 68 + MediaQuery.paddingOf(context).top,
+    color: t.surface,
+    padding: EdgeInsetsDirectional.only(
+      top: MediaQuery.paddingOf(context).top,
+      start: 16,
+      end: 4,
     ),
-  );
-
-  Widget _composer(
-    BuildContext context,
-    CaveTokens t,
-    CaveStrings s,
-  ) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 8, 8, 10),
     child: Row(
       children: [
-        CaveAvatar(name: me, size: 40),
-        const SizedBox(width: 10),
-        Expanded(
-          child: CavePressable(
-            onTap: () {},
-            tilt: .02,
-            child: Container(
-              height: 48,
-              alignment: AlignmentDirectional.centerStart,
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              decoration: BoxDecoration(
-                color: t.canvas,
-                borderRadius: BorderRadius.circular(CaveSpace.rControl),
-              ),
-              child: Text(
-                s.composerHint,
-                style: CaveType.body.copyWith(color: t.inkMute, height: 1.3),
-              ),
-            ),
-          ),
+        CaveWordmark(s.appName, size: 27),
+        const Spacer(),
+        LabeledIcon(
+          icon: LucideIcons.plus,
+          label: s.create,
+          onTap: () => context.push(Routes.compose),
         ),
-        LabeledIcon(icon: LucideIcons.image, label: s.addPhoto, onTap: () {}),
+        LabeledIcon(
+          icon: LucideIcons.phone,
+          label: s.calls,
+          onTap: () => context.push(Routes.calls),
+        ),
+        LabeledIcon(
+          icon: LucideIcons.bell,
+          label: s.notifications,
+          badge: (ref.watch(shownNotificationsProvider).value ?? const [])
+              .where((n) => !n.read)
+              .length,
+          onTap: () => context.push(Routes.notifications),
+        ),
       ],
     ),
   );
-}
 
-class PostSlab extends StatefulWidget {
-  const PostSlab({super.key, required this.post});
-  final PostItem post;
-
-  @override
-  State<PostSlab> createState() => _PostSlabState();
-}
-
-class _PostSlabState extends State<PostSlab>
-    with SingleTickerProviderStateMixin {
-  late bool _liked = widget.post.liked;
-  late bool _saved = widget.post.saved;
-  late final _beat = AnimationController(
-    vsync: this,
-    duration: CaveMotion.move,
-    value: 1,
-  );
-
-  @override
-  void didUpdateWidget(PostSlab old) {
-    super.didUpdateWidget(old);
-    // الحقيقة من المستودع دائمًا، لا من لمسة سابقة ولا من منشور آخر.
-    if (old.post.id != widget.post.id || old.post.liked != widget.post.liked) {
-      _liked = widget.post.liked;
-    }
-    if (old.post.id != widget.post.id || old.post.saved != widget.post.saved) {
-      _saved = widget.post.saved;
-    }
-  }
-
-  @override
-  void dispose() {
-    _beat.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.cave;
-    final s = CaveStrings.of(context);
-    final p = widget.post;
-    final likes = p.likes + (_liked ? 1 : 0) - (p.liked ? 1 : 0);
-    final count = CaveType.caption.copyWith(color: t.inkMute);
-    return Container(
-      margin: const EdgeInsets.only(top: 8),
-      color: t.surface,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+  Widget _composer(CaveTokens t, CaveStrings s) {
+    final me = ref.watch(meProvider);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 8, 10),
+      child: Row(
         children: [
-          if (p.pinned)
-            Container(
-              color: t.amberTint,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-              child: Row(
-                children: [
-                  Icon(LucideIcons.pin, size: 15, color: t.amberInk),
-                  const SizedBox(width: 7),
-                  Text(
-                    s.pinnedByAdmin,
-                    style: CaveType.caption.copyWith(
-                      color: t.amberInk,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
+          MemberAvatar(id: me?.id ?? '', name: me?.name ?? '', size: 40),
+          const SizedBox(width: 10),
+          Expanded(
+            child: CavePressable(
+              onTap: () => context.push(Routes.compose),
+              tilt: .02,
+              child: Container(
+                height: 48,
+                alignment: AlignmentDirectional.centerStart,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                decoration: BoxDecoration(
+                  color: t.canvas,
+                  borderRadius: BorderRadius.circular(CaveSpace.rControl),
+                ),
+                child: Text(
+                  s.composerHint,
+                  style: CaveType.body.copyWith(color: t.inkMute, height: 1.3),
+                ),
               ),
-            ),
-          Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 6, 0),
-            child: Row(
-              children: [
-                CaveAvatar(name: p.author, image: p.avatar, online: p.online),
-                const SizedBox(width: 11),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        p.author,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: CaveType.title.copyWith(
-                          color: t.ink,
-                          height: 1.4,
-                        ),
-                      ),
-                      Row(
-                        children: [
-                          Text(p.time, style: count),
-                          const SizedBox(width: 8),
-                          Icon(
-                            p.closeOnly ? LucideIcons.lock : LucideIcons.users,
-                            size: 13,
-                            color: t.inkMute,
-                          ),
-                          const SizedBox(width: 4),
-                          Flexible(
-                            child: Text(
-                              p.closeOnly ? s.audienceClose : s.audienceAll,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: count,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                CavePressable(
-                  onTap: () {},
-                  label: s.postMenu,
-                  child: SizedBox.square(
-                    dimension: 48,
-                    child: Icon(LucideIcons.ellipsis, color: t.inkSoft),
-                  ),
-                ),
-              ],
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-            child: Text(p.text, style: CaveType.body.copyWith(color: t.ink)),
-          ),
-          if (p.images.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: AspectRatio(
-                aspectRatio: 4 / 3,
-                child: Row(
-                  children: [
-                    for (final (i, img) in p.images.take(2).indexed) ...[
-                      if (i > 0) const SizedBox(width: 3),
-                      Expanded(
-                        child: Image(
-                          image: img,
-                          fit: BoxFit.cover,
-                          height: double.infinity,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-          if (likes + p.comments > 0)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(s.likesCount(likes), style: count),
-                  Text(s.commentsCount(p.comments), style: count),
-                ],
-              ),
-            ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(8, 4, 8, 6),
-            child: Row(
-              children: [
-                _action(
-                  ScaleTransition(
-                    scale: Tween(begin: .82, end: 1.0).animate(
-                      CurvedAnimation(parent: _beat, curve: CaveMotion.curve),
-                    ),
-                    child: Icon(
-                      _liked ? LucideIcons600.heart : LucideIcons.heart,
-                      size: 20,
-                      color: _liked ? t.steel : t.inkSoft,
-                    ),
-                  ),
-                  s.like,
-                  _liked,
-                  () {
-                    setState(() => _liked = !_liked);
-                    if (!CaveMotion.off(context)) _beat.forward(from: 0);
-                  },
-                ),
-                _action(
-                  Icon(LucideIcons.messageCircle, size: 20, color: t.inkSoft),
-                  s.comment,
-                  false,
-                  () {},
-                ),
-                _action(
-                  Icon(LucideIcons.send, size: 20, color: t.inkSoft),
-                  s.share,
-                  false,
-                  () {},
-                ),
-                _action(
-                  Icon(
-                    _saved ? LucideIcons600.bookmark : LucideIcons.bookmark,
-                    size: 20,
-                    color: _saved ? t.steel : t.inkSoft,
-                  ),
-                  s.save,
-                  _saved,
-                  () => setState(() => _saved = !_saved),
-                ),
-              ],
-            ),
+          LabeledIcon(
+            icon: LucideIcons.image,
+            label: s.addPhoto,
+            onTap: () => context.push('${Routes.compose}?images=1'),
           ),
         ],
       ),
     );
   }
+}
 
-  Widget _action(Widget icon, String label, bool on, VoidCallback tap) {
-    final t = context.cave;
-    return Expanded(
-      child: CavePressable(
-        onTap: tap,
-        selected: on,
+/// شريط القصص مستقل: تعذّره لا يمس المنشورات.
+class _StoryStrip extends ConsumerWidget {
+  const _StoryStrip();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = CaveStrings.of(context);
+    final stories = ref.watch(storiesProvider);
+    final myId = ref.watch(myIdProvider);
+    if (stories.isLoading && !stories.hasValue) {
+      return CaveSkeleton(
+        label: s.loading,
         child: SizedBox(
-          height: 48,
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              icon,
-              const SizedBox(width: 5),
-              Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: CaveType.caption.copyWith(
-                    color: on ? t.steel : t.inkSoft,
-                    fontWeight: FontWeight.w500,
+          height: 126,
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            physics: const NeverScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (var i = 0; i < 6; i++)
+                  const Padding(
+                    padding: EdgeInsetsDirectional.only(end: 10),
+                    child: Bone(width: 74, height: 92, arch: true),
                   ),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
+      );
+    }
+    final groups = ref.watch(storyGroupsProvider);
+    return SizedBox(
+      height: 104 + MediaQuery.textScalerOf(context).scale(22),
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+        children: [
+          AddStoryNiche(onTap: () => context.push(Routes.storyNew)),
+          for (final g in groups) ...[
+            const SizedBox(width: 10),
+            StoryNiche(
+              group: g,
+              mine: g.authorId == myId,
+              onTap: () => context.push(Routes.story(g.authorId)),
+            ),
+          ],
+        ],
       ),
     );
   }
 }
 
-class _StoryBones extends StatelessWidget {
-  const _StoryBones();
-
-  @override
-  Widget build(BuildContext context) => CaveSkeleton(
-    label: CaveStrings.of(context).loading,
-    child: SizedBox(
-      height: 126,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        physics: const NeverScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            for (var i = 0; i < 6; i++)
-              const Padding(
-                padding: EdgeInsetsDirectional.only(end: 10),
-                child: Bone(width: 74, height: 92, arch: true),
-              ),
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
-class _PostBones extends StatelessWidget {
-  const _PostBones({this.image = false});
+class PostBones extends StatelessWidget {
+  const PostBones({super.key, this.image = false});
   final bool image;
 
   @override

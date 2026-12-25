@@ -292,7 +292,11 @@ class LabeledIcon extends StatelessWidget {
               isLabelVisible: badge > 0,
               backgroundColor: t.stop,
               textColor: t.onStop,
-              label: Text(badge > 99 ? '99+' : '$badge'),
+              label: Text(
+                badge > 99 ? '99+' : '$badge',
+                // لا تكبر مع خط النظام وإلا غطت الأيقونة؛ القارئ ينطق العدد.
+                textScaler: TextScaler.noScaling,
+              ),
               child: Icon(icon, size: 22, color: c),
             ),
             const SizedBox(height: 3),
