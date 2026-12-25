@@ -5,7 +5,7 @@
 | المسار | الحقول | من يقرأ |
 |---|---|---|
 | `users/{uid}` | name, bio, avatarB64, role, status, createdAt, hidePresence, inviteCode, lastAuditId, sessionsValidAfter (وقت الخادم) | المعتمدون وصاحبها |
-| `users/{uid}/private/account` | fcmToken, blockedIds[], mutedIds[], closeIds[], storyHiddenIds[], storyMutedIds[] | صاحبها |
+| `users/{uid}/private/account` | fcmToken, blockedIds[], mutedIds[], closeIds[], storyHiddenIds[], storyMutedIds[], pinnedConvIds[] (حتى 50) | صاحبها |
 | `users/{uid}/storyArchive/{id}` | imageB64, caption, background, createdAt, viewCount | صاحبها |
 | `users/{uid}/private/contact` | email | صاحبها والمدير |
 | `presence/{uid}` | lastSeen | المعتمدون |
@@ -25,7 +25,7 @@
 | `conversations/{id}/joins/{uid}` | code | لا أحد (تقرؤه القواعد) |
 | `groupInvites/{code}` | conversationId, title, createdBy | `get` للمعتمدين |
 | `conversations/{id}/messages/{id}` | senderId, senderName, text, kind, imageB64, mediaB64, fileName, durationMs, lat, lng, replyToId, replyText, sharedPostId, reactions{}, readBy[], deleted, editedAt, createdAt | الأعضاء |
-| `notifications/{id}` | toId, fromId, fromName, kind, text, read, createdAt | المستلم |
+| `notifications/{id}` | toId, fromId, fromName, kind, text, target (مسار ما يفتحه، فارغ في القديم), read, createdAt | المستلم |
 | `calls/{id}` | callerId, callerName, calleeId, participants[], video, status, offerSdp, answerSdp, createdAt, acceptedAt, endedAt | الطرفان |
 | `calls/{id}/callerCandidates` و`calleeCandidates` | candidate, sdpMid, sdpMLineIndex | الطرفان |
 
@@ -33,4 +33,5 @@
 - القصص المنتهية تختفي من التطبيق فورًا، وتُنقل إلى أرشيف صاحبها وتُحذف من المجموعة
   المشتركة **عند فتحه التطبيق بعد انتهائها**، لا قبل ذلك (يلزم TTL أو خادم).
 - الزمن المعكوس في المعرّف يعطي الأحدث أولًا مع `array-contains` دون فهرس مركّب.
-- لا فهارس مركبة مطلوبة حاليًا.
+- لا فهارس مركبة مطلوبة: كل استعلام مرتب بالمعرّف أو بحقل واحد.
+- أي حقل غير مذكور هنا ترفضه القواعد عند الإنشاء. وثائق v4.1 تُقرأ كما هي.

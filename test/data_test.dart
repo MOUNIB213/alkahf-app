@@ -54,6 +54,7 @@ void main() {
       expect(caveErrorOf(fb('permission-denied')), CaveError.notAllowed);
       expect(caveErrorOf(fb('unavailable')), CaveError.offline);
       expect(caveErrorOf(fb('resource-exhausted')), CaveError.quota);
+      expect(caveErrorOf(fb('internal')), CaveError.unknown);
       expect(caveErrorText(s, StateError('secret stack')), s.errUnknown);
     });
   });

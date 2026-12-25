@@ -164,8 +164,12 @@ void main() {
       await h.type('للمقربين');
       await h.tap('الأصدقاء المقربون');
       await h.tester.ensureVisible(find.text('انشر'));
-      await t.tap(find.text('انشر'));
-      await t.tap(find.text('انشر'));
+      b.slow = const Duration(milliseconds: 400);
+      final button = t.getCenter(find.text('انشر'));
+      await t.tapAt(button);
+      await t.tapAt(button);
+      await t.pump(const Duration(milliseconds: 50));
+      await t.tapAt(button);
       await h.settle();
       expect(b.log.where((l) => l.startsWith('post:')), [
         'post:للمقربين:close:[x]:[]',

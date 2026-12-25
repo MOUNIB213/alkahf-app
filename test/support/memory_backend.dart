@@ -44,6 +44,9 @@ class MemoryBackend implements CaveBackend {
   /// أسماء ما يفشل الآن: 'posts'، 'openReports'، 'sendMessage'...
   final fail = <String, Object>{};
 
+  /// بطء الشبكة: من دونه لا وقت لنقرة ثانية قبل الرد.
+  Duration? slow;
+
   CaveUser? _me;
   List<CaveUser> members;
   SessionNote? note;
@@ -82,6 +85,7 @@ class MemoryBackend implements CaveBackend {
     final error = fail[name];
     if (error != null) throw error;
     log.add(entry);
+    if (slow case final d?) await Future<void>.delayed(d);
     run();
     changed();
   }

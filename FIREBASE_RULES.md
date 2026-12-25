@@ -6,7 +6,7 @@
 
 ```bash
 cd firebase_tests && npm ci && npm test      # يلزم Java 25
-UPDATE_PAYLOADS=1 flutter test test/v5_test.dart   # بعد تغيير نموذج يُكتب في Firestore
+UPDATE_PAYLOADS=1 flutter test test/data_test.dart   # بعد تغيير نموذج يُكتب في Firestore
 ```
 
 `payloads.json` يولّده Dart من نماذج التطبيق ويرسله اختبار القواعد، فيظهر أي اختلاف
